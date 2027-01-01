@@ -410,9 +410,9 @@ function tag(s, t) { $('tag').dataset.s = s; text('tag-text', t); }
 function note(t) { $('note').hidden = !t; $('note').textContent = t || ''; }
 
 function show(out, e, demo) {
-  lastOut = out;
   const p = out.primary, now = performance.now();
   if (out.skipped) return;
+  lastOut = out;
   if (!demo) {
     deaf = out.heard ? 0 : deaf + 1;
     if (out.heard && !still.matches) $('tag').firstElementChild.animate?.([{ opacity: 1 }, { opacity: 0.25 }], 160);
@@ -698,7 +698,7 @@ function result(l, out) {
   }
   const t0 = performance.now();
   show(out, l.engine, false);
-  l.said.push(out.primary ? out.primary.show.toFixed(2) : '–');
+  l.said.push(out.skipped ? 'x' : out.primary ? out.primary.show.toFixed(2) : '–');
   if (l.said.length > 40) l.said.shift();
   l.ms += (performance.now() - t0 - l.ms) * 0.1;
   const r = l.engine.ring;
@@ -779,7 +779,8 @@ $('report').addEventListener('click', async () => {
       + `\nechoes ${(o.tracks || []).map(k => `${k.r.toFixed(3)}m ${k.db.toFixed(0)}dB +${k.over.toFixed(0)}`).join(', ') || 'none'}`
       + `\nbig number, newest last: ${l.said.join(' ')}`
       + `\nlevels every 5 cm from 5 cm: ${levels(i => e.amp[i])}`
-      + (set.mode === 'measure' ? `\nthe same, averaged: ${levels(i => Math.sqrt(e.mean[i]))}` : '');
+      + (set.mode === 'measure' ? `\nthe same, averaged: ${levels(i => Math.sqrt(e.mean[i]))}` : '')
+      + `\naround the direct path, every ${(e.cell * 1000).toFixed(1)} mm, which is in the middle: ${[...e.lead].map(db).join(' ')}`;
   }
   box.textContent = t; box.hidden = false;
   try { await navigator.clipboard.writeText(t); $('report').textContent = 'Copied'; } catch { $('report').textContent = 'Press and hold to copy it'; }
