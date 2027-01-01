@@ -1,6 +1,6 @@
 # Style guide
 
-How Pocket sonar looks and talks, and why. Claude picked this look when it built the page, and the owner hasn't ruled on it. No test holds anyone to it yet.
+How Pocket sonar looks and talks, and why. Claude picked this look when it built the page, and the owner hasn't ruled on it. Tests hold it to the sizes under "Reach and reading", and to nothing else yet.
 
 ## The idea: a handheld depth sounder
 
@@ -30,7 +30,7 @@ Not everything goes by name yet. The chart can't read the names by itself, so `d
 
 ## Reach and reading
 
-- Everything you tap is at least 44 pixels tall, and no words are under 13. `tests/look.mjs` counts the ones that break this.
+- Everything you tap is at least 44 pixels tall, and no words are under 13. `tests/look.mjs` fails if something breaks this.
 - Nothing is wider than the screen, down to 320 pixels.
 - Nothing is told by color alone: the echo being read is also named, and its distance written out.
 - The big number is too quick for a screen reader, so the distance is also said every six seconds.

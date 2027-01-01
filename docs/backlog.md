@@ -6,11 +6,10 @@ The plan, what's unproven, known weak spots, and what's undecided. Remove an ite
 
 Agreed with the owner on December 31, 2026, in this order. Steps that are done are gone from the list, and the others keep their numbers.
 
-2. **Make the tests pass or fail by themselves,** and have GitHub run them on every change.
 3. **Lock `main`.** No direct pushes or deletions, the tests must pass, and nothing merges without the owner's OK.
 4. **Give it a public address** with GitHub Pages, so that it opens without a Claude account. *The address works: it's in the README.* Bundle the lettering, which is the only thing the page fetches from elsewhere. Then make it installable, and able to work offline.
 5. **Make this repo the master copy.** The page on claude.ai then only points to the new address.
-6. **Split up `app/index.html`.** Layout, styles and code share one file of about 800 lines. Wait until the tests guard it.
+6. **Split up `app/index.html`.** Layout, styles and code share one file of about 800 lines. First write tests for what none of them touches yet: Loudness, Air temperature, Correction, choosing a speaker by hand, Erase, Reset, Copy link, and settings that outlast a reload.
 
 ## Not proven yet
 
