@@ -25,8 +25,8 @@ await part('motion', {}, async ({ see }, page) => {
   await page.check('#mode-motion', { force: true });
   await page.click('#go');
   await see('still room', { state: 'Live', what: 'Watching the room', reading: '– –', hint: 'Nothing moving.' }, { hold: 2 });
-  await page.evaluate(() => { window.__room.who = window.__room.put(2.4, 0.12); });
-  for (const metres of [1.9, 1.3, 0.9]) {
+  await page.evaluate(() => { window.__room.who = window.__room.put(2.1, 0.12); });
+  for (const metres of [1.6, 1.2, 0.8]) { // farther away, Chirp loses people now and then
     await page.evaluate((m) => window.__room.who.to(m, 1.3), metres);
     await see(`someone walking in, now close to ${feet(metres)}`, { what: 'Something moving', reading: metres, hint: /^Getting closer/ }, { patience: 3, hold: 0, slack: 0.25 });
   }

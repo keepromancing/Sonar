@@ -28,7 +28,8 @@ What a real phone has shown so far is in [Heard by a real phone](reference.md#he
 
 1. **It can pick the wrong echo in a messy room.** In Chirp that's 1 of 6 pretend rooms at 10 ft, and 3 of 10 at 20 ft. Quiet gets about half as many wrong. Listening alone may not get much further: see pushing, below.
 2. **Motion in Chirp loses people past about 6 feet.** Quiet does better, probably because its chirp is three times as long.
-3. **Quiet misplaces what moves.** See [Known limits](reference.md#known-limits). The tracker knows the speed, so it could be taken out.
+3. **One hiccup in the sound, and Motion learns the room again.** That takes it about three seconds. Phones rarely hiccup, but it shouldn't need to.
+4. **Quiet misplaces what moves.** See [Known limits](reference.md#known-limits). The tracker knows the speed, so it could be taken out.
 
 ## Undecided
 
