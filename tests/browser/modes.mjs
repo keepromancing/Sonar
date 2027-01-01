@@ -68,19 +68,25 @@ await part('picking an echo', {}, async ({ see }, page) => {
   await letGo(page);
 });
 
-await part('a close call', {}, async ({ see }, page) => {
+await part('a close call, a bang, and the report', {}, async ({ see }, page) => {
   await page.click('#go');
   await see('one wall', WALL);
   await page.evaluate(() => { window.__room.put(2.2, 1.1); });
   await see(`two walls about as loud, at ${feet(1.5)} and ${feet(2.2)}`, { ...WALL, hint: /^Close call: 7′ [23]″ is about as loud\.$/ });
   await page.locator('#picks button', { hasText: '7′' }).click();
   await see('picked the farther one', { what: 'The echo you picked', reading: 2.2, hint: /^Strong echo/ });
-  await page.click('#go');
+  // A bang, and Stop while it lasts. 0.4 seconds is enough for one or two spoiled pings, and too short
+  // for the sonar to take it for real.
+  await page.evaluate(() => new Promise((done) => {
+    window.__room.hiss.gain.value = 0.5;
+    setTimeout(() => { document.getElementById('go').click(); done(); }, 420);
+  }));
   await page.evaluate(() => document.getElementById('report').click());
   const report = await page.textContent('#report-text');
   const said = report.match(/newest last: (.*)/)[1].split(' '), last = said.filter((v) => v !== 'x').at(-1); // x: skipped
+  check(`the last thing it heard was a bang: ${said.slice(-3).join(' ')}`, said.at(-1) === 'x', 'an x at the end');
   check(`the report has the last ${said.length} readings, ending in ${last}`, said.length > 10 && said.length <= 40 && /^2\.(19|20|21)$/.test(last), 'up to 40, ending in 2.20');
-  check(`and echoes: ${report.match(/echoes (.*)/)[1].slice(0, 40)}...`, /echoes .*2\.[12]\d\dm/.test(report), 'one at 2.2 m among them');
+  check(`and still has echoes: ${report.match(/echoes (.*)/)[1].slice(0, 40)}...`, /echoes .*2\.[12]\d\dm/.test(report), 'one at 2.2 m among them');
 });
 
 await part('no audio worklet', {

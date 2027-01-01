@@ -5,6 +5,7 @@
 //   wall.to(metres, seconds)   slide the wall there
 //   put(metres, loudness)      add something, and get the same handle for it
 //   volume, vol                how loud the speaker is: before the start, and while it runs
+//   hiss                       how loud the noise is. Turn it up for a bang
 //   refuse                     the name of the error that asking for the mic should give
 (() => {
   const AC = window.AudioContext;
@@ -45,7 +46,7 @@
     const hiss = r.createBufferSource();
     hiss.buffer = buffer;
     hiss.loop = true;
-    const level = r.createGain();
+    const level = room.hiss = r.createGain();
     level.gain.value = 0.0015;
     connect.call(hiss, level);
     connect.call(level, room.mic);
