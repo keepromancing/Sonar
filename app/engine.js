@@ -80,6 +80,9 @@
     }
   }
 
+  const ARM = 0.6;      // metres: nearer than this, an echo may be whoever holds the phone
+  const CLOSE = 2;      // decibels: this close together, two echoes count as equally loud
+
   function median(list) {
     const a = Float64Array.from(list).sort();
     return a.length ? a[a.length >> 1] : 0;
@@ -178,6 +181,8 @@
       this.ringCells = Math.min(this.cells, Math.ceil(0.6 / this.cell));
       this.amp = new Float32Array(this.cells);
       this.thr = new Float32Array(this.cells);
+      this.mean = new Float32Array(this.cells);
+      this.meanOf = 0;
       this.past = [];
       this.dt = this.P / this.fs;
       this.tracker = new Tracker(this.dt);
@@ -193,6 +198,7 @@
       if (mode === this.mode) return;
       this.mode = mode;
       this.sum = null;
+      this.meanOf = 0;
       this.resetBackground();
       this.tracker = new Tracker(this.dt);
     }
@@ -339,10 +345,11 @@
       }
 
       this._detect(out);
-      if (!out.motion) this._digIn(out);
-      const t = this.tracker.update(out.echoes);
+      if (!out.motion) { this._average(); this._digIn(out); }
+      const t = this.tracker.update(out.echoes, out.motion ? null : r => this._usual(r));
       out.tracks = t.tracks;
       out.primary = t.primary;
+      out.rival = t.rival;
       return out;
     }
 
@@ -426,16 +433,48 @@
       return true;
     }
 
+    /* How loud each distance has been over the last few seconds. Clutter flickers
+       as the hand that holds the phone trembles, and a wall doesn't, so on average
+       a wall stands out even where it's lost on single pings. Unlike in _digIn,
+       what's added up is loudness only, which a trembling hand can't cancel out.
+       If the whole picture has slid since the last ping, the phone is on the move,
+       and the average slides along. If it matches nowhere, the phone points at
+       something else by now, and the average starts over. */
+    _average() {
+      const n = this.cells, amp = this.amp, mean = this.mean, from = Math.min(n, Math.ceil(this.cellOf(ARM)));
+      if (this.meanOf) {
+        const match = d => {
+          let s = 0;
+          for (let i = Math.max(from, from + d), e = Math.min(n, n + d); i < e; i++) s += amp[i] * amp[i] * mean[i - d];
+          return s;
+        };
+        let now = 0, before = 0;
+        for (let i = from; i < n; i++) { now += amp[i] ** 4; before += mean[i] ** 2; }
+        const most = Math.round((0.06 + 0.85 * this.dt) / this.cell), still = match(0);
+        let best = still, slide = 0;
+        for (let d = -most; d <= most; d++) { const m = match(d); if (m > 1.15 * still && m > best) { best = m; slide = d; } }
+        if (best < 0.3 * Math.sqrt(now * before)) this.meanOf = 0;
+        else if (slide > 0) mean.copyWithin(from + slide, from, n - slide);
+        else if (slide < 0) mean.copyWithin(from, from - slide, n);
+      }
+      const k = Math.max(0.06, 1 / ++this.meanOf);
+      for (let i = 0; i < n; i++) mean[i] += (amp[i] * amp[i] - mean[i]) * k;
+    }
+    _usual(r) {
+      const i = Math.round(this.cellOf(r)), mean = this.mean;
+      return 10 * Math.log10(Math.max(mean[i - 1] || 0, mean[i] || 0, mean[i + 1] || 0) + 1e-12);
+    }
+
     /* Too noisy for single pings? Add them up. Echoes from a still scene line up
        and grow; noise doesn't. This only steps in when no single-ping echo stands
-       out and the background really is noise, because adding pings together smears
-       anything that moves. */
+       out and it's noise that hides them, not a messy room, because adding pings
+       together smears anything that moves, and a hand always does. */
     _digIn(out) {
       const n = this.M, zr = this.zr, zi = this.zi;
       if (!this.sum) this.sum = { r: new Float64Array(n), i: new Float64Array(n), n: 0, faint: 0 };
       const s = this.sum, k = Math.max(0.12, 1 / ++s.n);
       for (let i = 0; i < n; i++) { s.r[i] += (zr[i] - s.r[i]) * k; s.i[i] += (zi[i] - s.i[i]) * k; }
-      s.faint = out.echoes.some(e => e.over > 8 && e.r > 0.35) ? 0 : s.faint + 1;
+      s.faint = !out.noisy || out.echoes.some(e => e.over > 8 && e.r > 0.35) ? 0 : s.faint + 1;
       if (s.faint < 3 || s.n < 6) return;
       const single = out.echoes, loud = out.hush;
       zr.set(s.r);
@@ -462,13 +501,21 @@
         const l = med[Math.max(0, b - 1)], m = med[b], r = med[Math.min(blocks - 1, b + 1)];
         return Math.min(Math.max(l, m), Math.max(m, r), Math.max(l, r));
       };
+      // In a real room a wall can be hardly louder than what's around it, so the bar
+      // is low, and the average sorts out the rest. Motion has no average, and a low
+      // bar would show it ghosts of where somebody just was.
+      const bar = out.motion ? 1.9 : 1.35;
+      let hissy = 0;
       for (let b = 0; b < blocks; b++) {
         const here = smooth(b), next = smooth(Math.min(blocks - 1, b + 1));
         for (let i = b * B, e = Math.min(n, i + B), j = 0; i < e; i++, j++) {
-          const clutter = here + (next - here) * j / B;
-          thr[i] = Math.max(1.9 * clutter, 3.6 * noise * (gain0 + perCell * i));
+          const mess = bar * (here + (next - here) * j / B), hiss = 3.6 * noise * (gain0 + perCell * i);
+          if (hiss > mess) hissy++;
+          thr[i] = Math.max(mess, hiss);
         }
       }
+
+      out.noisy = hissy > n / 2;
 
       const blind = out.clean || out.motion ? this.band.blind * 0.7 : this.band.blind;
       const first = Math.max(2, Math.ceil(this.cellOf(blind + this.trim)));
@@ -510,7 +557,8 @@
     }
     unpin() { this.pinned = null; }
 
-    update(echoes) {
+    /* `usual` tells how loud a distance has been lately, if that's known. */
+    update(echoes, usual) {
       const dt = this.dt, free = echoes.slice();
       const order = this.tracks.slice().sort((a, b) => (b.sure - a.sure) || (b.db - a.db));
       for (const t of order) {
@@ -566,16 +614,22 @@
       }
 
       const sure = this.tracks.filter(t => t.sure);
-      let main = this.pinned && sure.find(t => t.id === this.pinned);
+      let main = this.pinned && sure.find(t => t.id === this.pinned), rival = null;
       if (this.pinned && !main) this.pinned = null;
       if (!main) {
-        let score = -Infinity;
-        for (const t of sure) {
-          // Loud is good, standing clear of the clutter is better. Inside about
-          // 40 cm the phone's own ring is the likelier explanation.
-          const ring = 14 * Math.max(0, Math.min(1, (0.42 - t.r) / 0.28));
-          const s = t.db + 0.5 * Math.min(10, t.over) - ring + (t.id === this.auto ? 3.5 : 0) - 2 * t.miss;
-          if (s > score) { score = s; main = t; }
+        // Loud is good, and loud for a while is better. Inside about 40 cm the
+        // phone's own ring is the likelier explanation.
+        const score = t => (usual ? usual(t.r) + (t.id === this.auto ? 2 : 0) : t.db + 0.5 * Math.min(10, t.over) + (t.id === this.auto ? 3.5 : 0))
+          - 14 * Math.max(0, Math.min(1, (0.42 - t.r) / 0.28)) - 2 * t.miss;
+        let top = -Infinity;
+        for (const t of sure) if (score(t) > top) { top = score(t); main = t; }
+        if (usual && main) {
+          // Where walls meet, their corner sends sound back about as loudly as they
+          // do, and it's always farther away. So among the loudest, take the nearest.
+          if (main.r > ARM) for (const t of sure) if (t.r > ARM && t.r < main.r && score(t) >= top - CLOSE) main = t;
+          // Is another one about as loud? Then say so, because this may be the wrong one.
+          let next = score(main) - CLOSE;
+          for (const t of sure) if (t !== main && t.r > ARM && score(t) >= next) { next = score(t); rival = t; }
         }
         this.auto = main ? main.id : null;
       }
@@ -592,7 +646,8 @@
       }
       const copy = t => ({ id: t.id, r: t.r, v: t.v, db: t.db, over: t.over, miss: t.miss, hits: t.hits, show: t.show ?? t.r, spread: t.spread ?? 0 });
       const tracks = sure.sort((a, b) => a.r - b.r).map(copy);
-      return { tracks, primary: main ? tracks.find(t => t.id === main.id) : null };
+      const copyOf = t => t ? tracks.find(k => k.id === t.id) : null;
+      return { tracks, primary: copyOf(main), rival: copyOf(rival) };
     }
   }
 

@@ -19,9 +19,10 @@ This repo is public. Keep names, addresses, devices and anything else about the 
 python3 -m http.server 8206 --directory app   run it, then open http://localhost:8206
 npm install                                    once, for the tests
 npx playwright install chromium                once, or put the path of a Chromium you have in CHROME
-npm run logic                                  the sonar without a page: under a minute
+npm run logic                                  the sonar without a page: about a minute
 npm run browser                                the whole page with a pretend room on its mic: about three minutes
 node tests/logic/rooms.mjs 50 -v               fewer rooms, and what it heard in the ones it got wrong
+node tests/logic/messy-rooms.mjs 150 -v        the same in messy rooms, 150 for each sound and range
 node tests/browser/modes.mjs motion            only the parts with that word in their name
 node --jitless tests/logic/speed.mjs           how fast it is with the JavaScript compiler off
 node tests/look.mjs before                     pictures at every size, into tests/pictures/
@@ -38,6 +39,7 @@ app/mic-tap.js           runs on the audio thread and passes the mic's samples t
 tests/logic/             the engine against pretend phones in pretend rooms
 tests/browser/           the whole page in Chromium, as somebody would use it
 tests/support/rig.mjs    the pretend phone and rooms for Node
+tests/support/messy-room.mjs   a room as messy as a real one: walls that reflect each other, corners, clutter
 tests/support/room.js    the pretend room for the browser: whatever the page plays comes back through its mic
 tests/support/open.mjs   opens the page and reads what's on its screen
 tests/look.mjs           pictures, and a few checks of sizes
@@ -53,6 +55,7 @@ Good places to start in `app/engine.js`:
 | `_spectrum()`, `_compress()` | Undo the chirp, so that a long sound becomes a short spike at each echo |
 | `_learnRing()`, `_subtractRing()` | The sound the phone makes through its own body: learned while the phone moves, then taken out |
 | `_subtractStill()` | Motion: learn the still room, take it out, keep what changed |
+| `_average()` | How loud each distance has been over the last few seconds. Decides between echoes in Measure |
 | `_digIn()` | Adds pings together when it's too noisy for single ones |
 | `_detect()` | Which bumps count as echoes |
 | `Tracker.update()` | Follows each echo from ping to ping, and decides which one the big number shows |
@@ -77,7 +80,7 @@ And in `app/index.html`:
 Each of these is deliberate. Claude chose them while building the page on December 31, 2026, and the owner hasn't gone through them one by one. Ask the owner before changing one.
 
 1. **Nothing to install and no build step.** Plain HTML, CSS and JavaScript. Playwright and the font from npm are for the tests only.
-2. **Sound never leaves the device,** and is never recorded or kept. The report has levels and settings only.
+2. **Sound never leaves the device,** and is never recorded or kept. The report has levels, distances and settings only.
 3. **The mic is on only while the page says Live.** It goes off on Stop, and when somebody leaves the page.
 4. **Never pass off a made-up reading as a real one.** Anything simulated says Demo.
 5. **Say how sure it is.** Strong, clear or faint, how steady, and what to do when there's nothing to read.
@@ -98,6 +101,7 @@ Don't merge, and never push to `main`. That's the owner's.
 ## Traps
 
 - **Passing tests don't mean it works on a phone.** They use pretend speakers, mics and rooms. A report from a real phone is worth more than all of them.
+- **Tidy rooms flatter it.** In `rooms.mjs` the wall stands far clear of everything else. In reports from a real phone it hardly did. Judge which echo it picks by `messy-rooms.mjs`.
 - **The Claude app can't pass its mic to a page.** There, `offerLink()` turns the Start button into Copy link, and the demo keeps running.
 - **On claude.ai, allowing the mic reloads the page.** The tap that asked still ends in a refusal. So `start()` waits a moment before it calls that a no, and after the reload the page says to tap once more.
 - **`HOME` in `app/index.html` is the page's address on claude.ai,** which only the owner can open. Copy link uses it, so change it when the page moves.
