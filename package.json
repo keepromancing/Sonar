@@ -4,7 +4,7 @@
   "description": "Tests for Pocket sonar. The page itself needs none of this.",
   "license": "MIT",
   "scripts": {
-    "logic": "node tests/logic/rooms.mjs && node tests/logic/conditions.mjs && node tests/logic/motion.mjs && node tests/logic/gliding.mjs && node tests/logic/speed.mjs",
+    "logic": "node tests/logic/rooms.mjs && node tests/logic/messy-rooms.mjs && node tests/logic/conditions.mjs && node tests/logic/motion.mjs && node tests/logic/gliding.mjs && node tests/logic/speed.mjs",
     "browser": "node tests/browser/distances.mjs && node tests/browser/phones.mjs && node tests/browser/real-mic.mjs && node tests/browser/modes.mjs",
     "look": "node tests/look.mjs"
   },

@@ -14,7 +14,8 @@ For every ping, `app/engine.js` does this:
 4. **Clean up.** In Measure, take out the phone's own ring once it's known. In Motion, take out the still room.
 5. **Make up for distance.** An echo fades with the length of its trip, so each is scaled back up by that.
 6. **Pick echoes.** A bump counts when it stands clear of the clutter around it and of the noise. Small bumps next to a strong one are its skirts, and don't count.
-7. **Follow them.** `Tracker` ties the bumps of each ping to the ones before, and decides which the big number shows: loud is good, standing clear of the clutter is better, and very close is suspicious.
+7. **Follow them.** `Tracker` ties the bumps of each ping to the ones before.
+8. **Choose one** for the big number: whichever has been loudest over the last few seconds, and very close is suspicious. If others come within 2 dB of it, the nearest of them wins. If one is as loud as the winner, the page calls it a close call and names both.
 
 ## Numbers
 
@@ -42,7 +43,10 @@ One step on the distance scale is 7 mm, and readings fall between steps. The spe
 | The chirp rises | A small speaker distorts. With a rising chirp that lands before the direct path, where it can't look like an echo |
 | The ring is learned only while far echoes move | Then the phone is moving, and whatever stays put close in must be the phone itself. Held still, a hand or a table up close would be learned away |
 | Very close echoes score lower | Until the ring is known it's often the loudest thing there is. In 24 of 60 pretend rooms it beat the wall before this |
-| Adding pings together is a last resort | It brings out echoes in noise, but smears anything that moves |
+| Loudness is averaged over about 16 pings before choosing | In a real room, clutter can be as loud as the wall for a moment. It flickers when the hand trembles, and the wall doesn't |
+| Of the loudest, the nearest | Where walls meet, their corner answers about as loudly as they do, and is always farther away. Before this, 9 of 10 wrong picks in messy rooms were too far, or nothing |
+| Motion chooses by the last pings, and has a higher bar | With the lower one it showed ghosts of where somebody just was |
+| Adding pings together is a last resort | It brings out echoes in noise, but smears anything that moves. So it waits until noise hides the echoes. It used to step in for clutter too, and made things worse |
 | Left, then right, then the louder one | With both speakers on, every echo comes twice |
 | Farther range, slower pings | Late echoes of one ping mustn't run into the next. Real sounders do the same |
 | Zero at the top of the chart | That's how depth sounders draw it, and with the screen flipped the top is the end with the speaker |
@@ -55,24 +59,42 @@ On December 31, 2026, with the tests in this repo. None of it is a real phone.
 
 | What | Result |
 | --- | --- |
-| Right wall, out of 200 random phones and rooms | Chirp 197, Quiet 200 |
-| Typical error when it's the right wall | Chirp 1.3 mm, Quiet 2.6 mm. 95% under 8 mm |
+| Right wall, out of 200 tidy rooms | Chirp 198, Quiet 199 |
+| Typical error when it's the right wall | Chirp 1.3 mm, Quiet 2.6 mm. 95% under 9 mm |
+| Right wall, out of 150 messy rooms, at 10 ft | Chirp 124, Quiet 137. Choosing by loudness alone, as it did at first: 89 and 106 |
+| The same at 20 ft | Chirp 105, Quiet 123. At first: 64 and 67 |
 | The whole page, walls from 0.5 to 4.6 m | Every one right to the nearest half inch |
 | Muted speaker | Never thought it heard a chirp |
-| Walking at a wall at 0.8 m/s | Within 10 cm on every ping |
+| Walking at a wall at 0.8 m/s | Within 10 cm on 35 of 36 pings |
 | 777 samples lost | One ping skipped, then right again |
 | Motion, empty rooms | No false movement in 912 pings |
 | Motion, somebody pacing 1.1 to 2.9 m away | In the right place on 54% of pings in Chirp, 83% in Quiet |
 | Motion, somebody sitting still but breathing | At 1.5 m, seen on 85% of pings in Chirp, 98% in Quiet. At 2.5 m, 8% and 68% |
 | A wall gliding at 1 m/s, while it moves | Chirp 1.7 cm off, Quiet 19 to 24 cm |
-| Time for a ping | 1 to 2 ms of 171. With the JavaScript compiler off, about 9 |
+| Time for a ping | 1 to 3 ms of 171. With the JavaScript compiler off, about 13 |
 
 The pretend rooms come out the same on every run. Times depend on the computer.
+
+## Heard by a real phone
+
+Three reports from one phone, on December 31, 2026, at the 20 ft setting. In one of them the big number said 5 ft 8 in, and the wall was about there. That's by eye: nobody has used a tape measure yet.
+
+| What | Result |
+| --- | --- |
+| Pings on which it heard its own chirp | 474 of 474, never too loud |
+| The sound it got | 48 kHz through the audio worklet, unfiltered |
+| Speaker | The right one: 10 times as loud at the mic as the left in Chirp, 4 times in Quiet |
+| The phone's own ring | Strong up to 4 inches, gone by 2 feet |
+| From 2 to 3½ feet | Next to nothing |
+| Beyond that | Echoes everywhere. The loudest stood 5 to 14 dB above the typical level, and in the tidy pretend rooms it's over 30 |
+
+`tests/support/messy-room.mjs` is tuned to these numbers. How much a phone beams its sound is a guess in it, and so is how hard the walls are.
 
 ## Known limits
 
 - **Distance only.** No direction, so the floor, the ceiling and side walls all show up.
-- **Under a foot it can misread.** With a wall at 22 cm, two of four pretend phones read 27 and 32.
+- **In a messy room it can pick the wrong echo.** When it says nothing about that, it's right on 82% of pings in Chirp and 91% in Quiet. When it says it's a close call, on 60%.
+- **Under a foot it can misread.** With a wall at 22 cm, one of four pretend phones reads 24.
 - **Things close together run into one:** within about 2 inches in Chirp and 4 in Quiet, by calculation.
 - **Quiet misplaces what moves.** Movement shifts the pitch of an echo, and a long chirp takes that for distance. At a slow walk, 1 m/s, the reading is 7 to 9 inches off: too near for something coming closer, too far for something leaving. In Chirp it's under an inch. At rest there's no error. `tests/logic/gliding.mjs` measures it.
 - **Temperature matters a little.** 10 °F off is about 1% off.

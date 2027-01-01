@@ -76,6 +76,20 @@ await part('picking an echo', {}, async ({ say, wait }, page) => {
   console.log(`   microphone let go: ${await page.evaluate(() => window.__room.stopped === 1)}`);
 });
 
+await part('a close call', {}, async ({ say, wait }, page) => {
+  await page.click('#go');
+  await wait(1);
+  await page.evaluate(() => { window.__room.put(2.2, 0.95); });
+  await wait(6);
+  await say(`two walls about as loud, at ${feet(1.5)} and ${feet(2.2)}`);
+  await page.locator('#picks button', { hasText: '7′ 3″' }).click();
+  await wait(1);
+  await say('picked the farther one');
+  await page.click('#go');
+  await page.evaluate(() => document.getElementById('report').click());
+  console.log(`   ${(await page.textContent('#report-text')).split('\n').find((line) => line.startsWith('big number')).slice(0, 60)}...`);
+});
+
 await part('no audio worklet', { before: "AudioWorklet.prototype.addModule = () => Promise.reject(new Error('blocked'))" }, async ({ say, wait }, page) => {
   await page.click('#go');
   await wait(4.5);

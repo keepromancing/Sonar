@@ -215,7 +215,7 @@ button{cursor:pointer;touch-action:manipulation}
       <button class="plain" id="report" type="button">Copy a report</button>
       <button class="plain" id="reset" type="button">Reset settings</button>
     </div>
-    <p style="margin-top:12px;max-width:62ch">Your sound never leaves this device and isn't kept. If readings look wrong, run it for a few seconds, copy a report and paste it to Claude. It holds echo levels and audio settings, not sound.</p>
+    <p style="margin-top:12px;max-width:62ch">Your sound never leaves this device and isn't kept. If readings look wrong, tap Stop while the phone still points at the wall. Then copy a report and paste it to Claude. It holds echo levels, readings and audio settings, not sound.</p>
     <pre id="report-text" hidden></pre>
   </div>
 </section>
@@ -425,7 +425,7 @@ function show(out, e, demo) {
   if (p) bigNumber(p.show, p.miss < 3); else if (lost * e.dt > 1.5) bigNumber(null);
 
   const pinned = e.tracker.pinned != null;
-  text('what', out.motion ? (p ? 'Something moving' : 'Watching the room') : !p ? 'Listening' : pinned ? 'The echo you picked' : demo ? 'A pretend wall' : 'Strongest echo');
+  text('what', out.motion ? (p ? 'Something moving' : 'Watching the room') : !p ? 'Listening' : pinned ? 'The echo you picked' : demo ? 'A pretend wall' : 'Nearest strong echo');
   let h;
   if (deaf * e.dt > 1) h = "Can't hear the chirp. Turn media volume up and Bluetooth off.";
   else if (now < clipUntil) h = 'Too loud for the mic, so it turned itself down.';
@@ -435,11 +435,12 @@ function show(out, e, demo) {
   else if (Math.abs(p.v) > 0.1) h = (p.v < 0 ? 'Getting closer, ' : 'Moving away, ') + speed(p.v);
   else if (out.summed) h = 'Noisy here. Hold still while it averages.';
   else if (out.motion) h = 'Hovering about there';
-  else h = (p.over > 12 ? 'Strong' : p.over > 5 ? 'Clear' : 'Faint') + ' echo, ' + (p.spread > 0.03 ? 'still settling' : 'steady within ' + within(2 * p.spread));
+  else if (out.rival) h = `Close call: ${short(out.rival.r)} is about as loud.`;
+  else h = (p.over > 15 ? 'Strong' : p.over > 8 ? 'Clear' : 'Faint') + ' echo, ' + (p.spread > 0.03 ? 'still settling' : 'steady within ' + within(2 * p.spread));
   moved = learning && (moved || !!out.phoneMoved);
   text('hint', h);
 
-  if (now - pickClock > 300) { pickClock = now; picks(out.tracks || [], p, e); }
+  if (now - pickClock > 300) { pickClock = now; picks(out.tracks || [], p, e, out.rival); }
   if (!demo && p && !out.motion && now - spoke > 6000) { spoke = now; text('speak', parts(p.show).map(v => v.join(' ')).join(' ')); }
   draw();
 }
@@ -447,11 +448,11 @@ let moved = false;
 
 /* One button per echo, so the big number can be told which to follow. */
 let using = null;
-function picks(tracks, main, e) {
+function picks(tracks, main, e, rival) {
   using = e;
-  const box = $('picks'), pinned = e.tracker.pinned;
-  const list = tracks.filter(t => t.id === pinned || t.id === main?.id || (t.hits * e.dt > 1 && t.r < span() && t.r > 0.2))
-    .sort((a, b) => (b.id === main?.id) - (a.id === main?.id) || b.db + b.over / 2 - a.db - a.over / 2).slice(0, 4).sort((a, b) => a.r - b.r);
+  const box = $('picks'), pinned = e.tracker.pinned, rank = t => t.id === main?.id ? 2 : t.id === rival?.id ? 1 : 0;
+  const list = tracks.filter(t => t.id === pinned || rank(t) || (t.hits * e.dt > 1 && t.r < span() && t.r > 0.2))
+    .sort((a, b) => rank(b) - rank(a) || b.db + b.over / 2 - a.db - a.over / 2).slice(0, 4).sort((a, b) => a.r - b.r);
   const want = [{ id: 'auto' }, ...list];
   const have = new Map([...box.children].map(b => [b.dataset.id, b]));
   want.forEach((t, i) => {
@@ -597,7 +598,7 @@ async function start() {
 }
 
 async function wire(ctx, stream, track) {
-  const l = { ctx, stream, track, heard: 0, pings: 0, skips: 0, clips: 0, ms: 0, lag: 0, back: 1, sides: null };
+  const l = { ctx, stream, track, heard: 0, pings: 0, skips: 0, clips: 0, ms: 0, lag: 0, back: 1, sides: null, said: [] };
   l.loud = ctx.createGain();
   l.loud.gain.value = set.loud / 100;
   l.left = ctx.createGain(); l.right = ctx.createGain();
@@ -697,6 +698,8 @@ function result(l, out) {
   }
   const t0 = performance.now();
   show(out, l.engine, false);
+  l.said.push(out.primary ? out.primary.show.toFixed(2) : '–');
+  if (l.said.length > 40) l.said.shift();
   l.ms += (performance.now() - t0 - l.ms) * 0.1;
   const r = l.engine.ring;
   text('wipe-out', l.engine.calWant > 0 ? 'Erasing…' : r && r.n >= 14 ? 'Erased' : '');
@@ -768,13 +771,15 @@ $('report').addEventListener('click', async () => {
   let t = 'Pocket sonar report\n' + navigator.userAgent + '\n' + JSON.stringify(set);
   if (!l) t += '\nNot started yet, so there is nothing measured to report.';
   else {
-    const e = l.engine, o = lastOut || {}, q = l.track.getSettings?.() || {}, db = v => Math.round(20 * Math.log10(v + 1e-9)), bins = [];
-    for (let r = 0.05; r < Math.min(VIEW, 4); r += 0.05) { let m = 0; for (let i = Math.floor(e.cellOf(r)); i < e.cellOf(r + 0.05) && i < e.cells; i++) m = Math.max(m, e.amp[i]); bins.push(db(m)); }
+    const e = l.engine, o = lastOut || {}, q = l.track.getSettings?.() || {}, db = v => Math.round(20 * Math.log10(v + 1e-9));
+    const levels = at => { const bins = []; for (let r = 0.05; r < Math.min(VIEW, 4); r += 0.05) { let m = 0; for (let i = Math.floor(e.cellOf(r)); i < e.cellOf(r + 0.05) && i < e.cells; i++) m = Math.max(m, at(i)); bins.push(db(m)); } return bins.join(' '); };
     t += `\naudio ${l.ctx.sampleRate} Hz via ${l.via}, mic ${q.sampleRate || '?'} Hz, echo cancel ${q.echoCancellation}, noise suppress ${q.noiseSuppression}, auto gain ${q.autoGainControl}`
       + `\npings ${l.pings}, heard ${l.heard}, skipped ${l.skips}, clipped ${l.clips}, turned down to ${l.back.toFixed(2)}, ${l.ms.toFixed(1)} ms to draw, lag ${l.lag.toFixed(2)} s`
       + `\nspeaker ${l.using}, trial ${JSON.stringify(l.trial || null)}, direct ${db(o.direct || 0)} dB, clear by ${Math.round(o.ratio || 0)}x, noise ${db(o.hush || 0)} dB, ring learned ${e.ring?.n || 0}`
       + `\nechoes ${(o.tracks || []).map(k => `${k.r.toFixed(3)}m ${k.db.toFixed(0)}dB +${k.over.toFixed(0)}`).join(', ') || 'none'}`
-      + `\nlevels every 5 cm from 5 cm: ${bins.join(' ')}`;
+      + `\nbig number, newest last: ${l.said.join(' ')}`
+      + `\nlevels every 5 cm from 5 cm: ${levels(i => e.amp[i])}`
+      + (set.mode === 'measure' ? `\nthe same, averaged: ${levels(i => Math.sqrt(e.mean[i]))}` : '');
   }
   box.textContent = t; box.hidden = false;
   try { await navigator.clipboard.writeText(t); $('report').textContent = 'Copied'; } catch { $('report').textContent = 'Press and hold to copy it'; }
