@@ -82,6 +82,7 @@
 
   const ARM = 0.6;      // metres: nearer than this, an echo may be whoever holds the phone
   const CLOSE = 2;      // decibels: this close together, two echoes count as equally loud
+  const LEAD = 48;      // cells around the direct path that go into the report
 
   function median(list) {
     const a = Float64Array.from(list).sort();
@@ -157,6 +158,7 @@
       this.ring = null;                        // the phone's own ring, once learned
       this.sum = null;
       this.past = [];
+      this.lead = new Float32Array(LEAD);
       this.tau = 0;
       this.locked = false;
       this.misses = 0;
@@ -183,6 +185,7 @@
       this.thr = new Float32Array(this.cells);
       this.mean = new Float32Array(this.cells);
       this.meanOf = 0;
+      this.bangs = 0;
       this.past = [];
       this.dt = this.P / this.fs;
       this.tracker = new Tracker(this.dt);
@@ -332,6 +335,9 @@
         zr[i] = t;
       }
 
+      // What's right around the direct path, for the report. Is it really the first to arrive?
+      for (let i = 0; i < LEAD; i++) { const j = (i - LEAD / 2 + M) % M; this.lead[i] = Math.hypot(zr[j], zi[j]); }
+
       // Far beyond any useful echo, all that's left is noise and the room's tail.
       out.hush = this._floor(M * 0.5 | 0, M * 0.85 | 0, 5) + 1e-7;
 
@@ -345,7 +351,10 @@
       }
 
       this._detect(out);
-      if (!out.motion) { this._average(); this._digIn(out); }
+      if (!out.motion) {
+        if (!this._average()) { out.skipped = true; return out; }
+        this._digIn(out);
+      }
       const t = this.tracker.update(out.echoes, out.motion ? null : r => this._usual(r));
       out.tracks = t.tracks;
       out.primary = t.primary;
@@ -439,7 +448,11 @@
        what's added up is loudness only, which a trembling hand can't cancel out.
        If the whole picture has slid since the last ping, the phone is on the move,
        and the average slides along. If it matches nowhere, the phone points at
-       something else by now, and the average starts over. */
+       something else by now, and the average starts over.
+
+       A ping that's suddenly much louder all over has a bang in it, a tap or a
+       voice. It's left out, and the answer is false. After three in a row it's no
+       longer sudden, and the average starts over from there. */
     _average() {
       const n = this.cells, amp = this.amp, mean = this.mean, from = Math.min(n, Math.ceil(this.cellOf(ARM)));
       if (this.meanOf) {
@@ -448,17 +461,20 @@
           for (let i = Math.max(from, from + d), e = Math.min(n, n + d); i < e; i++) s += amp[i] * amp[i] * mean[i - d];
           return s;
         };
-        let now = 0, before = 0;
-        for (let i = from; i < n; i++) { now += amp[i] ** 4; before += mean[i] ** 2; }
+        let now = 0, before = 0, loud = 0, usual = 0;
+        for (let i = from; i < n; i++) { now += amp[i] ** 4; before += mean[i] ** 2; loud += amp[i] ** 2; usual += mean[i]; }
+        this.bangs = loud > 3 * usual ? this.bangs + 1 : 0;
+        if (this.bangs && this.bangs <= 3) return false;
         const most = Math.round((0.06 + 0.85 * this.dt) / this.cell), still = match(0);
         let best = still, slide = 0;
         for (let d = -most; d <= most; d++) { const m = match(d); if (m > 1.15 * still && m > best) { best = m; slide = d; } }
-        if (best < 0.3 * Math.sqrt(now * before)) this.meanOf = 0;
+        if (this.bangs || best < 0.3 * Math.sqrt(now * before)) this.meanOf = this.bangs = 0;
         else if (slide > 0) mean.copyWithin(from + slide, from, n - slide);
         else if (slide < 0) mean.copyWithin(from, from - slide, n);
       }
       const k = Math.max(0.06, 1 / ++this.meanOf);
       for (let i = 0; i < n; i++) mean[i] += (amp[i] * amp[i] - mean[i]) * k;
+      return true;
     }
     _usual(r) {
       const i = Math.round(this.cellOf(r)), mean = this.mean;
