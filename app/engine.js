@@ -351,6 +351,7 @@
       }
 
       this._detect(out);
+      if (this.mode === 'scan') return out;      // the phone is being swept around, so every ping stands by itself
       if (!out.motion) {
         if (!this._average()) { out.skipped = true; return out; }
         this._digIn(out);

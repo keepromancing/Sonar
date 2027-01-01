@@ -4,17 +4,17 @@
 import { S, GAP, SPEED_OF_SOUND, rng, voicedChirp } from './rig.mjs';
 
 const REACH = 24; // metres, there and back: as far as echoes are followed
-const LOUD = { chirp: 0.035, quiet: 0.054 }; // an echo off a hard wall 1 m away, next to the direct path
+export const LOUD = { chirp: 0.035, quiet: 0.054 }; // an echo off a hard wall 1 m away, next to the direct path
 
 // How loud the phone is toward something, next to straight ahead. High sounds are beamed more.
-const BEAM = {
+export const BEAM = {
   chirp: (cosine) => 0.3 + 0.7 * (1 + cosine) / 2,
   quiet: (cosine) => 0.12 + 0.88 * ((1 + cosine) / 2) ** 1.5,
 };
 
 // Two walls facing each other make a row of mirror images of the phone. For each: how far along it
 // is, what the bounces left of the sound, and whether it faces the other way.
-function mirrors(place, size, [back, front]) {
+export function mirrors(place, size, [back, front]) {
   const row = [];
   for (let n = -Math.ceil(REACH / size / 2); n <= Math.ceil(REACH / size / 2); n++) {
     row.push({ away: 2 * n * size, left: (back * front) ** Math.abs(n), way: 1 });

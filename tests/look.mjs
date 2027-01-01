@@ -19,18 +19,23 @@ const SIZES = [
   ['claude-app', { width: 360, height: 600, before: "window.claude = { use: async () => ({ state: () => 'unavailable' }) }" }],
   ['tablet', { width: 720, height: 900 }],
   ['computer', { width: 1180, height: 760, density: 1, phone: false }],
+  ['scan-phone', { at: 'scan.html' }],
+  ['scan-phone-dark', { at: 'scan.html', scheme: 'dark' }],
+  ['scan-small-phone', { at: 'scan.html', width: 320, height: 620 }],
+  ['scan-sideways', { at: 'scan.html', width: 780, height: 360, scheme: 'dark' }],
+  ['scan-computer', { at: 'scan.html', width: 1180, height: 760, density: 1, phone: false }],
 ];
 
 for (const [size, options] of SIZES) {
   console.log(size);
   const { page, wait, close } = await open(options);
-  await wait(3);
+  await wait(options.at ? 10 : 3); // the scanner's demo takes a while to finish its room
   await page.screenshot({ path: shot(size) });
   await page.screenshot({ path: shot(`${size}-all`), fullPage: true });
   const seen = await page.evaluate(() => {
     const shown = (e) => e.getClientRects().length > 0;
     const words = [...document.querySelectorAll('body *')].filter((e) => !['SCRIPT', 'STYLE'].includes(e.tagName) && shown(e) && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()));
-    const targets = [...document.querySelectorAll('button, .seg label, input[type=range]')].filter(shown);
+    const targets = [...document.querySelectorAll('button, .seg label, input[type=range], #bar a')].filter(shown);
     return {
       sideways: document.documentElement.scrollWidth - innerWidth,
       tiny: words.filter((e) => parseFloat(getComputedStyle(e).fontSize) < 13).length,

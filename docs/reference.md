@@ -17,6 +17,23 @@ For every ping, `app/engine.js` does this:
 7. **Follow them.** `Tracker` ties the bumps of each ping to the ones before.
 8. **Choose one** for the big number: whichever has been loudest over the last few seconds, and very close is suspicious. If others come within 2 dB of it, the nearest of them wins. If one is as loud as the winner, the page calls it a close call and names both.
 
+## How the 3D scan works
+
+A phone that's held still can't tell where an echo comes from. One that's swept around at arm's length can, because then it's known where it is: an arm's length from the shoulder, in the direction it points. Swing it toward a wall and the wall's echo comes closer by nearly an arm's length. Swing it away and the echo moves off again. How much closer, in which direction, fits only one place for that wall.
+
+`app/scan.js` works that out, from pings that come out of step 5 above and the angles that the phone's motion sensors give:
+
+1. **Turn loudness into votes.** The loudest echo of a ping gets 1, what's 17 dB below it gets 0. So no single loud echo can decide anything.
+2. **Take out what never changes.** Whoever holds the phone, for one, is always at the same distance from it.
+3. **Count.** For a direction and a distance from the shoulder, each ping says where the echo of a wall there should be. If it's there in most pings, the wall is too.
+4. **Fit a box.** Of all ways to turn four walls, and the three best distances for each, take the one that gets the most votes, also from the edges where the walls meet.
+5. **Measure it again with sound that bounces back and forth.** Between two walls that face each other, that always takes the same time, wherever the phone is. So the average of all pings has a bump at the room's length, one at its width, one at its height, and more for the ways from edge to edge. The arm's length that makes the box fit those bumps is the right one.
+6. **Say how sure it is.** The box always has six sides, also where a room is open. Five signs tell a real one: its votes, those of its edges, whether it's heard from well past it, whether sound bounces back and forth between it and the side across, and how near it is. `Scanner.sure()` adds them up. A length is sure when both its sides clearly are, and it has its bump. If all six sides together get no more votes than noise would give them, there's no room.
+
+The bars and weights in there were chosen on 260 pretend sweeps, and the numbers below come from 200 others. A real phone may need different ones.
+
+The glow in the picture is step 3 for a thousand directions, without any box. What lies behind a wall is left out, because that's sound that bounced more than once.
+
 ## Numbers
 
 At 48,000 samples a second, which is usual for phones:
@@ -53,6 +70,12 @@ One step on the distance scale is 7 mm, and readings fall between steps. The spe
 | Farther range, slower pings | Late echoes of one ping mustn't run into the next. Real sounders do the same |
 | Zero at the top of the chart | That's how depth sounders draw it, and with the screen flipped the top is the end with the speaker |
 | A way in without the audio thread | `mic-tap.js` can be blocked by a page's security rules. Then the older, deprecated way takes over |
+| The 3D scan goes by an arm | Walking around with the camera keeping track would do more, but few browsers can. An arm is something everybody has |
+| A farther wall needs more votes | Sound that bounced off two walls looks like a wall behind the real one. Without this, 94 instead of 99 of 100 surfaces came out right |
+| Five signs of a real side, not votes alone | In rooms with a side missing, votes alone refused 1 of 2 made-up walls at the price of 1 in 25 real ones. Together the signs refuse 9 of 10 for the same price |
+| The scan turns the screen upside down | The charging port has to point away. Whoever wants to read the screen then turns the phone around by themselves |
+| The scan uses Chirp only | Quiet is nearly three times as blurry, and misplaces what moves |
+| A ping of a scan waits for an angle from after it | Sound and angles come in on separate ways, and a busy phone hands them over late |
 | A report to copy | Nobody could test on a real phone while this was built. The report says what the phone heard, in numbers |
 
 ## Measured in simulation
@@ -76,6 +99,12 @@ On December 31, 2026, with the tests in this repo. None of it is a real phone.
 | Motion, somebody sitting still but breathing | At 1.5 m, seen on 85% of pings in Chirp, 98% in Quiet. At 2.5 m, 8% and 68% |
 | A wall gliding at 1 m/s, while it moves | Chirp 1.7 cm off, Quiet 19 to 24 cm |
 | Time for a ping | 1 to 3 ms of 171. With the JavaScript compiler off, about 13 |
+| 3D scan, 20 seconds in each of 100 messy rooms | 571 of 600 walls, floors and ceilings in the right place, and 6 that aren't there. All six sides in 77 rooms |
+| 3D scan, lengths it was sure of in those | 247 of 300. Typically 2 mm off, and 3 of them by more than 10 cm |
+| 3D scan, 14 seconds | 277 of 300 |
+| 3D scan, one side of the room open | 228 of the 250 that are there, and in 13 of 50 rooms a wall that isn't |
+| 3D scan, a phone that's held still or hears only noise | No room, in any of 380 tries |
+| 3D scan, the whole page in a tidy pretend room | 4.196 by 3.300 by 2.450 m, in a room of 4.20 by 3.30 by 2.45 |
 
 The pretend rooms come out the same on every run. Times depend on the computer.
 
@@ -107,7 +136,10 @@ The first three were made when it still chose by loudness alone. In Chirp there 
 
 ## Known limits
 
-- **Distance only.** No direction, so the floor, the ceiling and side walls all show up.
+- **Distance only, unless it's swept around.** Held still it knows no direction, so the floor, the ceiling and side walls all show up.
+- **The 3D scan is blurry.** Two things closer together than about 20 degrees, seen from the shoulder, run into one. So it shows walls, and a glow for big furniture.
+- **The 3D scan believes in boxes.** Other shapes come out as the nearest box, and where a room is open it may put a wall.
+- **The 3D scan needs steady feet.** Somebody who drifts by 4 inches each way while turning gets 3 of 4 surfaces, and fewer lengths it's sure of.
 - **In a messy room it can pick the wrong echo.** When it says nothing about that, it's right on 82% of pings in Chirp and 91% in Quiet. When it says it's a close call, on 60%.
 - **Under a foot it can misread.** With a wall at 22 cm, one of four pretend phones reads 24.
 - **Things close together run into one:** within about 2 inches in Chirp and 4 in Quiet, by calculation.
