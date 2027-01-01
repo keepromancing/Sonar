@@ -4,6 +4,7 @@
 //   node tests/look.mjs after
 import fs from 'node:fs';
 import { open } from './support/open.mjs';
+import { check } from './support/check.mjs';
 
 const name = process.argv[2] || 'now';
 const folder = new URL('./pictures/', import.meta.url);
@@ -21,7 +22,8 @@ const SIZES = [
 ];
 
 for (const [size, options] of SIZES) {
-  const { page, errors, wait, close } = await open(options);
+  console.log(size);
+  const { page, wait, close } = await open(options);
   await wait(3);
   await page.screenshot({ path: shot(size) });
   await page.screenshot({ path: shot(`${size}-all`), fullPage: true });
@@ -35,7 +37,9 @@ for (const [size, options] of SIZES) {
       small: targets.filter((e) => e.getBoundingClientRect().height < 44).map((e) => e.id || e.textContent.trim()),
     };
   });
-  console.log(`${size}: ${seen.sideways} px too wide, ${seen.tiny} tiny words, too small to tap: ${seen.small.join(', ') || 'none'}${errors.length ? `, page errors: ${errors.join('; ')}` : ''}`);
+  check(`${seen.sideways} px wider than the screen`, seen.sideways <= 0, '0');
+  check(`${seen.tiny} words smaller than 13 px`, seen.tiny === 0, '0');
+  check(`too small to tap: ${seen.small.join(', ') || 'none'}`, !seen.small.length, 'everything at least 44 px tall');
   await close();
 }
 console.log(`Pictures are in ${folder.pathname}`);

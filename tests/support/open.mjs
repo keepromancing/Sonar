@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { chromium } from '@playwright/test';
+import { check } from './check.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const APP = path.join(ROOT, 'app');
@@ -25,6 +26,9 @@ const ADDRESS = `http://localhost:${server.address().port}/`;
 const FACE = (style, file) => `@font-face{font-family:Saira;font-style:${style};font-weight:400 700;font-stretch:50% 125%;src:url(https://fonts.gstatic.com/${file})}`;
 
 // before: code to run in the page before anything else. room: false leaves the real microphone alone.
+// What comes back:
+//   see(about, want)   waits until the screen shows all of `want`, and passes or fails
+//   close()            closes the page, and fails if the page had errors. Takes a pattern for ones that are fine
 export async function open({ width = 390, height = 740, scheme = 'light', density = 2, phone = true, userAgent, args = [], before = '', room = true } = {}) {
   const browser = await chromium.launch({
     args: ['--autoplay-policy=no-user-gesture-required', ...args],
@@ -54,11 +58,34 @@ export async function open({ width = 390, height = 740, scheme = 'light', densit
     return { state: words('tag-text'), what: words('what'), reading: words('num'), hint: words('hint'), note: words('note'), button: words('go'),
       echoes: [...document.querySelectorAll('#picks button')].map((b) => b.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')).join(' | ') };
   });
-  const say = async (about) => {
-    const { state, what, reading, hint, note, button } = await read();
-    console.log(`   ${about}\n      ${state}: ${what}, ${reading}. ${hint}${note ? `\n      Note: ${note}` : ''}\n      Button: ${button}`);
+  // want: parts of read(), each a text, a pattern, or for the reading a number of metres. All of it
+  // has to stay on the screen for `hold` seconds, and has to get there within `patience` seconds.
+  const see = async (about, want, { patience = 8, hold = 1, slack = 0.015 } = {}) => {
+    const fits = (seen, wanted) => (typeof wanted === 'number' ? Math.abs(metres(seen) - wanted) <= slack : wanted instanceof RegExp ? wanted.test(seen) : seen === wanted);
+    const start = performance.now();
+    let screen, since = null, ok = false;
+    while (!ok && performance.now() - start < patience * 1000) {
+      screen = await read();
+      const now = performance.now();
+      since = Object.keys(want).every((part) => fits(screen[part], want[part])) ? since ?? now : null;
+      ok = since != null && now - since >= hold * 1000;
+      if (!ok) await page.waitForTimeout(80);
+    }
+    const words = Object.values(want).map((wanted) => (typeof wanted === 'number' ? `${feet(wanted)}, give or take ${(slack * 100).toFixed(1)} cm` : wanted instanceof RegExp ? wanted.source : wanted));
+    check(`${about}: ${Object.keys(want).map((part) => screen[part] || `no ${part}`).join(', ')}`, ok, words.join(', '));
   };
-  return { page, errors, read, say, wait: (seconds) => page.waitForTimeout(seconds * 1000), close: () => browser.close() };
+  const close = async (fine) => {
+    const bad = errors.filter((error) => !fine?.test(error));
+    check(`page errors: ${bad.join('; ') || 'none'}`, !bad.length, 'none');
+    await browser.close();
+  };
+  return { page, see, close, wait: (seconds) => page.waitForTimeout(seconds * 1000) };
 }
 
 export const feet = (metres) => `${Math.floor(metres / 0.3048)} ft ${((metres / 0.3048 % 1) * 12).toFixed(1)} in`;
+
+// The other way around: "4 ft 11½ in", "7½ in" or "1.50 m", as the page writes it. NaN for anything else.
+export function metres(reading) {
+  const [, m, ft = 0, inches = 0, half] = reading.match(/^(?:([\d.]+) m|(?:(\d+) ft )?(?:(\d+)?(½)? in))$/) ?? [];
+  return m ? +m : half || inches || ft ? (ft * 12 + +inches + (half ? 0.5 : 0)) * 0.0254 : NaN;
+}

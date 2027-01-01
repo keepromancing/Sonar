@@ -3,7 +3,7 @@
 // what's wrong also shows at the top of the run's page.
 import path from 'node:path';
 
-const test = path.basename(process.argv[1]);
+const test = path.basename(process.argv[1] || 'test');
 const wrong = [];
 let count = 0;
 
