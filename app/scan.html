@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pocket sonar: 3D scan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:ital,wdth,wght@0,50..125,400..700;1,50..125,400..700&display=swap">
+<style>
+/* The same depth sounder as index.html, with the same colors under the same names. */
+:root{color-scheme:light dark;--deep:#062f37;--foam:#ecfcf4;--mist:#a6d1c7;--lock:#ff7d52;
+--deck:light-dark(#ffd21f,#10282e);--ink:light-dark(#0a262c,#f3ead0);--soft:light-dark(#3d4a2f,#b9c4b4);
+--key:light-dark(#0a262c,#ffd21f);--keyink:light-dark(#ffd21f,#0a262c);--rule:light-dark(#0a262c40,#f3ead040)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--deck);color:var(--ink);font:500 16px/1.45 Saira,"Roboto Condensed","Arial Narrow",system-ui,sans-serif;font-stretch:90%;overflow-x:clip}
+h1,h2,h3,p,ol{margin:0;padding:0}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--lock);outline-offset:2px}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+main{height:100%}
+#rig{height:100%;min-height:560px;display:grid;grid-template-rows:minmax(0,1fr) auto}
+#rig.flip{rotate:180deg}
+#rig:has(#go.on) ~ #how{display:none}
+#screen{background:var(--deep);color:var(--foam);display:grid;grid-template-rows:auto minmax(0,1fr)}
+#bar{display:flex;align-items:center;gap:12px;height:48px;padding:0 4px 0 16px}
+#bar h1{font-size:18px;font-weight:600;line-height:1}
+#bar a{height:44px;padding:0 12px;display:grid;place-items:center;color:var(--foam);font-size:15px;text-underline-offset:3px;text-decoration-thickness:1px}
+#tag{display:inline-flex;align-items:center;gap:7px;font-size:14px;line-height:1;color:var(--mist);margin-inline-end:auto}
+#tag i{width:9px;height:9px;border-radius:50%;background:var(--mist)}
+#tag[data-s=live] i{background:var(--lock)}
+#tag[data-s=demo]{background:#ffd21f;color:#0a262c;font-weight:600;padding:5px 9px;border-radius:5px}
+#tag[data-s=demo] i{display:none}
+#sea{position:relative;isolation:isolate}
+#view{position:absolute;inset:0;z-index:-1;width:100%;height:100%;cursor:grab;touch-action:none}
+#view:active{cursor:grabbing}
+#read{padding:4px 16px 0;pointer-events:none;text-shadow:0 0 8px var(--deep),0 0 2px var(--deep)}
+#what{font-size:15px;color:var(--mist)}
+#num{font-size:clamp(38px,13.5vw,72px);line-height:1;font-weight:600;font-stretch:66%;font-variant-numeric:tabular-nums;letter-spacing:-.01em;min-height:1em}
+#num small{font-size:.6em;font-weight:500;color:var(--mist);padding:0 .14em;vertical-align:.1em}
+#hint{font-size:15px;line-height:1.35;max-width:36ch;margin-top:3px}
+#deck{padding:14px 16px 18px;display:grid;gap:12px;align-content:center}
+#steps{padding-inline-start:1.25em;line-height:1.3;max-width:62ch}
+#steps li+li{margin-top:5px}
+#steps li::marker{font-weight:700}
+#note{line-height:1.35;max-width:60ch}
+#go{height:60px;border:0;border-radius:12px;background:var(--key);color:var(--keyink);font-size:21px;font-weight:600;box-shadow:inset 0 -4px 0 #0000004d}
+#go:active{box-shadow:inset 0 3px 0 #0000004d}
+#go.on{background:#d8431c;color:#fff}
+#go:disabled{opacity:.6}
+.plain{height:46px;padding:0 14px;border:2px solid var(--key);border-radius:10px;background:none}
+#report-text{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;border:2px solid var(--rule);border-radius:10px;padding:12px;margin:0;max-height:180px;overflow:auto;user-select:all}
+
+#how{background:var(--deep);color:var(--foam)}
+.wrap{max-width:1160px;margin:0 auto;padding:40px max(16px,4vw) 44px}
+.wrap h2{font-size:34px;line-height:1.05;font-weight:600;font-stretch:78%;margin-bottom:18px}
+.wrap h2:not(:first-child){margin-top:42px}
+#how svg{display:block;width:100%;max-width:760px;height:auto;margin-bottom:28px}
+.tips{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:22px 40px}
+.tips h3{font-size:19px;font-weight:600;line-height:1.2;margin-bottom:4px}
+.tips p,.say{max-width:60ch;color:#d3ebe3}
+@media (min-width:600px) and (max-width:859px) and (max-height:520px){
+#rig{grid-template-rows:none;grid-template-columns:minmax(0,1fr) minmax(270px,330px);min-height:320px}
+}
+@media (min-width:860px){
+#rig{grid-template-rows:none;grid-template-columns:minmax(0,1fr) 380px;min-height:480px;max-height:920px}
+#deck{padding:24px;align-content:start}
+}
+</style>
+</head>
+<body>
+<main>
+<section id="rig" aria-label="3D scanner">
+  <div id="screen">
+    <header id="bar"><h1>3D scan</h1><span id="tag" data-s="demo"><i></i><span id="tag-text">Demo</span></span><a href="index.html">Sonar</a></header>
+    <div id="sea">
+      <canvas id="view" tabindex="0" role="img" aria-label="The room as the echoes draw it. Drag, or use the arrow keys, to look around."></canvas>
+      <div id="read">
+        <p id="what">A pretend room</p>
+        <p id="num"></p>
+        <p id="hint"></p>
+      </div>
+    </div>
+  </div>
+  <div id="deck">
+    <p id="note" role="status" hidden></p>
+    <ol id="steps">
+      <li>Stand in the middle of a room.</li>
+      <li>Hold the phone straight out by its camera end, with the charging port pointing away from you.</li>
+      <li>Turn slowly, all the way around, and keep tipping it up to the ceiling and down to the floor.</li>
+    </ol>
+    <button id="go" type="button">Start scan</button>
+    <button class="plain" id="report" type="button" hidden>Copy a report</button>
+    <pre id="report-text" hidden></pre>
+  </div>
+  <p class="sr" id="speak" role="status"></p>
+</section>
+
+<section id="how">
+  <div class="wrap">
+    <h2>Like painting with a flashlight</h2>
+    <svg viewBox="0 0 760 250" role="img" aria-label="Somebody stands in a room with one arm straight out. The phone in their hand points away from them, and sweeps up to the ceiling and down to the floor.">
+      <path d="M8 8H752V242H8z" fill="#0b3b44" stroke="#a6d1c7" stroke-width="3"/>
+      <g fill="none" stroke="#a6d1c7" stroke-width="4" stroke-linecap="round" opacity=".85"><path d="M492 74q14 22 14 44t-14 44"/><path d="M540 54q22 32 22 64t-22 64"/><path d="M590 36q28 42 28 82t-28 82"/></g>
+      <g fill="none" stroke="#ff7d52" stroke-width="4" stroke-linecap="round"><path d="M728 60q-22 30-22 58t22 58"/></g>
+      <g fill="#ecfcf4" opacity=".9"><rect x="742" y="84" width="9" height="68" rx="4"/></g>
+      <g fill="none" stroke="#ffd21f" stroke-linecap="round" stroke-linejoin="round"><circle cx="256" cy="66" r="20" fill="#ffd21f" stroke="none"/><path d="M256 104v66M256 170l-20 70M256 170l20 70" stroke-width="18"/><path d="M256 112 392 117" stroke-width="13"/></g>
+      <rect x="386" y="106" width="74" height="22" rx="6" fill="#ecfcf4"/><rect x="392" y="103" width="58" height="5" rx="2" fill="#17847c"/>
+      <g fill="none" stroke="#ecfcf4" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 9"><path d="M446 92Q438 50 404 26"/><path d="M446 142q-8 42-42 66"/></g>
+      <g fill="none" stroke="#ecfcf4" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="m398 38 4-14 14 2"/><path d="m398 196 4 14 14-2"/></g>
+    </svg>
+    <div class="tips">
+      <div><h3>Stay on one spot</h3><p>Turn your whole body, but don't walk. A full turn takes about 20 seconds. The dots show where you haven't pointed yet.</p></div>
+      <div><h3>Keep that arm straight</h3><p>The way the phone swings around your shoulder is what makes this work. It finds out by itself how long your arm is.</p></div>
+      <div><h3>Waves, not a flat circle</h3><p>Point at a wall, up at the ceiling, back down to the floor, and on to the next wall.</p></div>
+      <div><h3>Media volume up, Bluetooth off</h3><p>The chirp has to come out of the phone's own speaker. About three quarters volume is plenty.</p></div>
+    </div>
+    <h2>How it knows directions</h2>
+    <p class="say">One speaker and one mic only hear how far away things are. But swing the phone toward a wall, and its echo comes closer. Swing it away, and the echo moves off. Every chirp votes for all the places its echoes could have come from, and real walls win the vote.</p>
+    <h2>What it can't do</h2>
+    <div class="tips">
+      <div><h3>See small things</h3><p>Sound makes blurry pictures. Expect walls, floor and ceiling, a glow where big furniture stands, and no faces.</p></div>
+      <div><h3>Follow odd shapes</h3><p>It looks for a room with four square corners. A room that's open on one side, or shaped like an L, comes out as a box with something missing.</p></div>
+      <div><h3>Hear soft walls</h3><p>Curtains, bookshelves and sofas swallow most of the sound. Hard, bare rooms answer best.</p></div>
+      <div><h3>Replace a tape measure</h3><p>In pretend rooms it usually gets the size right to an inch. Nobody has checked it in many real ones yet.</p></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<script src="engine.js"></script>
+<script src="scan.js"></script>
+<script>
+{
+const S = window.Sonar, Scan = window.Scan, $ = id => document.getElementById(id), FT = 0.3048;
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+
+/* ---------- Settings: the ones from the main page ---------- */
+const set = { units: /^en-(US|LR)|^my/i.test(navigator.language || 'en-US') ? 'ft' : 'm', temp: 21, loud: 80 };
+try {
+  const kept = JSON.parse(localStorage.getItem('pocket-sonar')) ?? {};
+  if (['ft', 'm'].includes(kept.units)) set.units = kept.units;
+  if (kept.temp >= -10 && kept.temp <= 45) set.temp = kept.temp;
+  if (kept.loud >= 10 && kept.loud <= 100) set.loud = kept.loud;
+} catch {}
+
+/* ---------- Words ---------- */
+function short(r) {
+  if (set.units === 'm') return r.toFixed(2) + ' m';
+  const n = Math.round(r / FT * 12), ft = Math.floor(n / 12);
+  return (ft ? ft + '′ ' : '') + n % 12 + '″';
+}
+const size = ({ m, sure }) => (sure ? '' : '~') + short(m);
+function aloud(r) {
+  if (set.units === 'm') return r.toFixed(2) + ' meters';
+  const n = Math.round(r / FT * 12);
+  return `${Math.floor(n / 12)} feet ${n % 12}`;
+}
+function text(id, t) { if ($(id).textContent !== t) $(id).textContent = t; }
+function tag(s, t) { $('tag').dataset.s = s; text('tag-text', t); }
+function note(t) { $('note').hidden = !t; $('note').textContent = t || ''; }
+function say(what, num, hint) { text('what', what); if ($('num').innerHTML !== num) $('num').innerHTML = num; text('hint', hint); }
+
+/* ---------- One scan, real or pretend ---------- */
+const SPREAD = Scan.ball(500), EDGE = Math.sin(62 * Math.PI / 180), BRUSH = Math.cos(38 * Math.PI / 180);
+const TODO = SPREAD.filter(d => Math.abs(d[2]) < EDGE);      // where it has to have pointed. Straight up and down comes along by itself
+const PINGS = 80;                                            // and how often, at least
+let scan = null;
+function newScan(cell, pretend) {
+  scan = { scanner: new Scan.Scanner({ cell }), pretend, left: new Set(TODO.keys()), u: null, glow: [], room: null, waves: [], done: false, next: 0 };
+}
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/* One ping, heard while the phone pointed along u. */
+function take(u, amp) {
+  const s = scan;
+  s.scanner.add(u, amp);
+  s.u = u;
+  for (const i of s.left) if (dot(TODO[i], u) > BRUSH) s.left.delete(i);
+  const from = Math.ceil(0.7 / s.scanner.cell);
+  let top = from;
+  for (let i = from; i < amp.length; i++) if (amp[i] > amp[top]) top = i;
+  s.waves.push({ u, at: performance.now(), r: top * s.scanner.cell });
+  if (s.waves.length > 4) s.waves.shift();
+  // The picture follows along, but never takes more than a tenth of the time.
+  const now = performance.now();
+  if (now > s.next) {
+    s.room = s.scanner.room() ?? s.room;
+    s.glow = glows(s);
+    s.next = now + Math.max(700, 10 * (performance.now() - now));
+  }
+}
+const progress = () => Math.min(1, (1 - scan.left.size / TODO.length) / 0.97, scan.scanner.pings.length / PINGS);
+
+/* All pings are in: once more, with the arm's length that it found out. */
+function conclude() {
+  const s = scan, c = s.scanner;
+  s.done = true;
+  s.room = c.room();
+  if (s.room) { c.arm = s.room.arm; c.redraw(); }
+  s.glow = glows(s);
+  s.left.clear();
+  s.waves = [];
+}
+
+/* Where the echoes came from. Sound that bounces twice seems to come from behind the
+   wall, so what lies outside the walls is left out. */
+function glows(s) {
+  const walls = boxOf(s.room).heard.filter(Boolean);
+  return s.scanner.places().filter(p => walls.every(w => dot(w.n, p.n) * p.d < w.d + 0.2)).sort((a, b) => b.s - a.s).slice(0, 420).map(({ n, d, s: score }) => {
+    const flat = Math.hypot(n[0], n[1]) || 1, a = [n[1] / flat, -n[0] / flat, 0], size = 0.075 * d;
+    const b = [n[1] * a[2] - n[2] * a[1], n[2] * a[0] - n[0] * a[2], n[0] * a[1] - n[1] * a[0]];
+    return { at: n.map(x => x * d), a: a.map(x => x * size), b: b.map(x => x * size), level: Math.max(0, Math.min(15, Math.round((score - 0.04) / 0.3 * 15))) };
+  });
+}
+
+/* ---------- The picture ---------- */
+const canvas = $('view'), g = canvas.getContext('2d');
+const RAMP = [[0, [9, 70, 78]], [0.35, [23, 132, 124]], [0.7, [122, 214, 176]], [1, [246, 255, 244]]];
+const SPOTS = Array.from({ length: 16 }, (_, i) => {      // a soft disc for each strength
+  const t = i / 15, k = Math.max(0, RAMP.findIndex((s, j) => t <= RAMP[j + 1]?.[0])), a = RAMP[k], b = RAMP[k + 1], f = (t - a[0]) / (b[0] - a[0]);
+  const c = document.createElement('canvas'), x = c.getContext('2d'), rgb = a[1].map((v, j) => Math.round(v + (b[1][j] - v) * f)).join(' ');
+  c.width = c.height = 48;
+  const glow = x.createRadialGradient(24, 24, 2, 24, 24, 24);
+  glow.addColorStop(0, `rgb(${rgb} / ${0.3 + 0.5 * t})`); glow.addColorStop(0.3, `rgb(${rgb} / ${0.12 + 0.18 * t})`); glow.addColorStop(1, `rgb(${rgb} / 0)`);
+  x.fillStyle = glow; x.fillRect(0, 0, 48, 48);
+  return c;
+});
+const cam = { yaw: 0.9, tilt: 0.55, far: 15, at: [0, 0, -0.1], touched: false };
+let W = 0, H = 0, look = null;
+function aim() {
+  const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), ct = Math.cos(cam.tilt), st = Math.sin(cam.tilt), K = 2.3 * Math.min(W, H * 0.84), x0 = W / 2, y0 = H * 0.59, [tx, ty, tz] = cam.at, far = cam.far;
+  look = p => {
+    const x = p[0] - tx, y = p[1] - ty, z = p[2] - tz, a = x * cy + y * sy, depth = Math.max(0.5, far + a * ct - z * st), k = K / depth;
+    return [x0 + (x * sy - y * cy) * k, y0 - (a * st + z * ct) * k, k];
+  };
+  look.eye = [tx - far * ct * cy, ty - far * ct * sy, tz + far * st];
+}
+const add = (...v) => [0, 1, 2].map(i => v.reduce((t, p) => t + p[i], 0)), times = (p, k) => p.map(x => x * k);
+function path(points, close) { g.beginPath(); points.forEach((p, i) => { const q = look(p); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); if (close) g.closePath(); }
+
+/* The room's six sides for drawing: four walls in turn, the ceiling and the floor.
+   Where nothing answered, `out` makes up how far things go, and no line is drawn there. */
+const CEILING = 4, FLOOR = 5;
+function boxOf(room) {
+  const heard = [0, 1, 2, 3, 4, 5].map(i => room?.sides[i]?.sure > 0 ? room.sides[i] : null), one = heard.findIndex((f, i) => f && i < 4);
+  const out = i => heard[i]?.d ?? (i === FLOOR ? 1.35 : i === CEILING ? 1.1 : 1.3);
+  if (one < 0) return { heard, out };
+  const [x, y] = heard[one].n, turns = [[x, y, 0], [-y, x, 0], [-x, -y, 0], [y, -x, 0]];
+  const ways = [...[0, 1, 2, 3].map(i => turns[(i - one + 4) % 4]), [0, 0, 1], [0, 0, -1]];
+  return { heard, out, ways, corner: (...sides) => add(...sides.map(i => times(ways[i], out(i)))) };
+}
+const FACES = [5, 4, 0, 1, 2, 3].map(i => [i, i < 4 ? [[(i + 3) % 4, 5], [(i + 1) % 4, 5], [(i + 1) % 4, 4], [(i + 3) % 4, 4]] : [[0, 1], [1, 2], [2, 3], [3, 0]]]);
+const EDGES = [0, 1, 2, 3].flatMap(i => [[i, (i + 1) % 4, 5, 4], [i, 5, (i + 3) % 4, (i + 1) % 4], [i, 4, (i + 3) % 4, (i + 1) % 4]]);      // two sides that meet, and where the edge ends
+
+function draw() {
+  const d = Math.min(2, devicePixelRatio || 1);
+  W = canvas.clientWidth; H = canvas.clientHeight;
+  if (!W || !H || !scan) return;
+  if (canvas.width !== Math.round(W * d) || canvas.height !== Math.round(H * d)) { canvas.width = Math.round(W * d); canvas.height = Math.round(H * d); }
+  g.setTransform(d, 0, 0, d, 0, 0);
+  g.fillStyle = '#062f37';
+  g.fillRect(0, 0, W, H);
+  aim();
+  const s = scan, box = boxOf(s.room), down = box.out(FLOOR);
+  g.lineJoin = g.lineCap = 'round';
+
+  // Rings on the floor, every 3 feet or every meter, to see how big it all is
+  g.lineWidth = 1;
+  for (let i = 1; i <= 4; i++) { const r = i * (set.units === 'ft' ? 3 * FT : 1); g.strokeStyle = `rgb(166 209 199 / ${0.26 - 0.045 * i})`; path(Array.from({ length: 48 }, (_, j) => [r * Math.cos(j * Math.PI / 24), r * Math.sin(j * Math.PI / 24), -down]), true); g.stroke(); }
+
+  // Walls, in the dark green of deep water. One that's between us and the room is left out, and its edges are faint.
+  if (box.ways) {
+    const { heard, out, ways, corner } = box, inside = ways.map((n, i) => dot(n, look.eye) < out(i));
+    for (const [i, corners] of FACES) {
+      if (!heard[i] || !inside[i]) continue;
+      path(corners.map(others => corner(i, ...others)), true);
+      g.fillStyle = `rgb(23 132 124 / ${0.12 + 0.22 * Math.min(1, heard[i].sure / 0.5)})`;
+      g.fill();
+    }
+    for (const [i, j, from, to] of EDGES) {
+      if (!heard[i] || !heard[j]) continue;
+      const sure = Math.min(heard[i].sure, heard[j].sure), front = !inside[i] && !inside[j];
+      path([corner(i, j, from), corner(i, j, to)]);
+      g.strokeStyle = front ? 'rgb(236 252 244 / .2)' : `rgb(236 252 244 / ${0.45 + 0.4 * Math.min(1, sure / 0.5)})`;
+      g.lineWidth = front ? 1 : 1.75;
+      g.setLineDash(sure < Scan.CLEAR ? [5, 7] : []);      // not quite sure
+      g.stroke();
+    }
+    g.setLineDash([]);
+  }
+
+  // Echoes add up like light does
+  g.globalCompositeOperation = 'lighter';
+  for (const q of s.glow) {
+    const o = look(q.at), a = look(add(q.at, q.a)), b = look(add(q.at, q.b));
+    g.setTransform(d * (a[0] - o[0]), d * (a[1] - o[1]), d * (b[0] - o[0]), d * (b[1] - o[1]), d * o[0], d * o[1]);
+    g.drawImage(SPOTS[q.level], -1.5, -1.5, 3, 3);
+  }
+  g.setTransform(d, 0, 0, d, 0, 0);
+  g.globalCompositeOperation = 'source-over';
+
+  // Where the phone hasn't pointed yet
+  g.fillStyle = '#a6d1c7';
+  for (const i of s.left) { const [x, y, k] = look(times(TODO[i], 1.9)), r = Math.max(1, 0.016 * k); g.globalAlpha = 0.75; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+  g.globalAlpha = 1;
+
+  // Whoever holds the phone
+  const u = s.u, head = look([0, 0, 0.27]), feet = look([0, 0, -down]), neck = look([0, 0, 0.02]);
+  g.strokeStyle = g.fillStyle = '#ffd21f';
+  g.lineWidth = Math.max(3, 0.11 * neck[2]);
+  g.beginPath(); g.moveTo(feet[0], feet[1]); g.lineTo(neck[0], neck[1]); g.stroke();
+  g.beginPath(); g.arc(head[0], head[1], 0.125 * head[2], 0, 7); g.fill();
+  if (u && !s.done) {
+    const arm = s.scanner.arm, hand = look(times(u, arm - 0.1)), tip = look(times(u, arm + 0.04));
+    g.lineWidth = Math.max(2, 0.065 * neck[2]);
+    g.beginPath(); g.moveTo(neck[0], neck[1]); g.lineTo(hand[0], hand[1]); g.stroke();
+    g.strokeStyle = '#ecfcf4'; g.lineWidth = Math.max(3, 0.08 * neck[2]);
+    g.beginPath(); g.moveTo(hand[0], hand[1]); g.lineTo(tip[0], tip[1]); g.stroke();
+    // The chirp on its way out, much slower than it is, and the loudest echo it found
+    const now = performance.now();
+    for (const w of s.waves) {
+      const t = (now - w.at) / 650, far = t * 3.2;
+      if (t >= 1 || still.matches) continue;
+      const flat = Math.hypot(w.u[0], w.u[1]) || 1, a = [w.u[1] / flat, -w.u[0] / flat, 0], b = [w.u[1] * a[2] - w.u[2] * a[1], w.u[2] * a[0] - w.u[0] * a[2], w.u[0] * a[1] - w.u[1] * a[0]], r = 0.1 + 0.4 * far;
+      g.strokeStyle = `rgb(166 209 199 / ${0.7 * (1 - t)})`; g.lineWidth = 1.5;
+      path(Array.from({ length: 20 }, (_, j) => add(times(w.u, arm + far * 0.9), times(a, r * Math.cos(j * Math.PI / 10)), times(b, r * Math.sin(j * Math.PI / 10)))), true); g.stroke();
+    }
+    const last = s.waves.at(-1);
+    if (last) { const q = look(times(last.u, arm + last.r)); g.fillStyle = '#ff7d52'; g.beginPath(); g.arc(q[0], q[1], 5, 0, 7); g.fill(); g.strokeStyle = '#062f37'; g.lineWidth = 1.5; g.stroke(); }
+  }
+
+  // How long, how wide, how high
+  if (s.done && box.ways) labels(s.room.dims, box);
+}
+function labels([long, wide, high], { heard, out, ways, corner }) {
+  const spots = [], placed = [], toward = (i, j) => heard[i] && (!heard[j] || dot(ways[i], look.eye) > dot(ways[j], look.eye)) ? i : j, middle = (i, j) => times(ways[i], (out(i) - out(j)) / 2);
+  // Length and width go along the floor, on the side that's nearer to us. The height goes up the edge that's farthest to the right.
+  if (long && heard[0] && heard[2]) spots.push([long, add(corner(toward(1, 3), FLOOR), middle(0, 2))]);
+  if (wide && heard[1] && heard[3]) spots.push([wide, add(corner(toward(0, 2), FLOOR), middle(1, 3))]);
+  const upright = [0, 1, 2, 3].filter(i => heard[i] && heard[(i + 1) % 4]).map(i => add(corner(i, (i + 1) % 4), middle(CEILING, FLOOR))).sort((p, q) => look(q)[0] - look(p)[0]);
+  if (high && heard[CEILING] && heard[FLOOR] && upright.length) spots.push([high, upright[0]]);
+  g.font = '600 16px Saira, "Roboto Condensed", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const [length, at] of spots) {
+    const [x, y] = look(at), t = size(length), w = g.measureText(t).width + 14, cx = Math.max(w / 2 + 4, Math.min(W - w / 2 - 4, x));
+    let cy = Math.min(H - 16, y);
+    while (placed.some(p => Math.abs(p[0] - cx) < (p[2] + w) / 2 + 2 && Math.abs(p[1] - cy) < 28)) cy -= 4;      // never one over another
+    placed.push([cx, cy, w]);
+    g.fillStyle = 'rgb(6 47 55 / .88)'; g.beginPath(); g.roundRect(cx - w / 2, cy - 13, w, 26, 6); g.fill();
+    g.fillStyle = '#ecfcf4'; g.fillText(t, cx, cy + 1);
+  }
+}
+
+/* The camera stands behind whoever is scanning, so what's ahead is up on the screen. */
+let frame = 0, last = 0, calm = 0;
+function tick(now) {
+  frame = 0;
+  const dt = Math.min(0.1, (now - last) / 1000), s = scan, ease = 1 - Math.exp(-dt * 3);
+  last = now;
+  if (!s) return;
+  if (!cam.touched) {
+    if (s.done) { if (!still.matches) cam.yaw += 0.16 * dt; }
+    else if (s.pretend) cam.yaw += 0.1 * dt;
+    else if (s.u && Math.hypot(s.u[0], s.u[1]) > 0.35) { const want = Math.atan2(s.u[1], s.u[0]) + 0.45, off = Math.atan2(Math.sin(want - cam.yaw), Math.cos(want - cam.yaw)); cam.yaw += off * ease; }
+    cam.tilt += ((s.done || s.pretend ? 0.5 : 0.42) - cam.tilt) * ease;
+  }
+  const { out, ways } = boxOf(s.room), mid = s.done && ways ? add(...ways.map((n, i) => times(n, out(i) / 2))) : [0, 0, -0.1];
+  const big = s.room ? Math.hypot(out(0) + out(2), out(1) + out(3), 2.6) / 2 : 2.2;
+  for (let i = 0; i < 3; i++) cam.at[i] += (mid[i] - cam.at[i]) * ease;
+  cam.far += (Math.max(11, Math.min(24, big * 4.6)) - cam.far) * ease;
+  draw();
+  if (s.done && (still.matches || cam.touched || now > calm)) { if (now < settle) run(); return; }
+  run();
+}
+let settle = 0;
+function run() { if (!frame && !document.hidden) frame = requestAnimationFrame(tick); }
+function wake(seconds = 1.5) { settle = performance.now() + seconds * 1000; run(); }
+new ResizeObserver(() => wake(0.1)).observe(canvas);
+document.fonts?.ready.then(() => wake(0.1));
+
+let held = null;
+canvas.addEventListener('pointerdown', ev => { if (live) return; held = [ev.clientX, ev.clientY]; canvas.setPointerCapture(ev.pointerId); });
+canvas.addEventListener('pointermove', ev => {
+  if (!held) return;
+  const way = $('rig').classList.contains('flip') ? -1 : 1;
+  turn((ev.clientX - held[0]) * way * 0.008, (ev.clientY - held[1]) * way * 0.006);
+  held = [ev.clientX, ev.clientY];
+});
+for (const k of ['pointerup', 'pointercancel']) canvas.addEventListener(k, () => { held = null; });
+canvas.addEventListener('keydown', ev => { const by = { ArrowLeft: [-0.12, 0], ArrowRight: [0.12, 0], ArrowUp: [0, -0.08], ArrowDown: [0, 0.08] }[ev.key]; if (by) { ev.preventDefault(); turn(...by); } });
+function turn(yaw, tilt) { cam.touched = true; cam.yaw -= yaw; cam.tilt = Math.max(0.05, Math.min(1.5, cam.tilt + tilt)); wake(0.2); }
+
+/* ---------- What came out, in words ---------- */
+function report(room) {
+  const { heard } = boxOf(room), [long, wide, high] = room?.dims ?? [], walls = heard.slice(0, 4).filter(Boolean).length;
+  const both = (length, i, j) => length && heard[i] && heard[j] ? length : null;
+  const sides = [both(long, 0, 2), both(wide, 1, 3)].sort((a, b) => (b?.m ?? 0) - (a?.m ?? 0)), up = both(high, CEILING, FLOOR);
+  const again = ' Try once more: arm straight, feet on one spot, one slow turn.';
+  if (walls < 2) return { num: '– –', hint: "Couldn't make out the walls." + again, aloud: "Couldn't make out the walls." };
+  if (!sides[0]) return { num: '– –', hint: (up ? `${size(up)} high, but no` : 'No') + ' two facing walls answered clearly.' + again, aloud: 'No two facing walls answered clearly.' };
+  const quiet = [walls < 4 && 'one wall', !heard[FLOOR] && 'the floor', !heard[CEILING] && 'the ceiling'].filter(Boolean), unsure = [...sides, up].some(l => l && !l.sure);
+  return {
+    num: sides.map(l => l ? size(l) : '?').join('<small>×</small>'),
+    hint: (up ? `${size(up)} high. ` : '') + (quiet.length ? `No clear answer from ${quiet.join(' or ')}. ` : '') + (unsure ? '~ means it could be well off.' : quiet.length ? '' : 'All six sides answered clearly.'),
+    aloud: `About ${sides.map(l => l ? aloud(l.m) : 'unknown').join(' by ')}` + (up ? `, ${aloud(up.m)} high` : '')
+  };
+}
+
+/* ---------- Demo: somebody scans a pretend room ---------- */
+const ROOM = { size: [4.24, 3.36, 2.46], at: [1.9, 1.45, 1.36], things: [[3.7, 0.5, 0.5, 0.75], [3.5, 0.75, 0.75, 0.6], [0.35, 2.7, 0.8, 0.7], [0.3, 2.3, 1.3, 0.5]] };
+function pretend(u) {
+  const { size, at, things } = ROOM, cell = 0.00715, amp = new Float32Array(1120), p = at.map((v, i) => v + 0.65 * u[i]);
+  for (let i = 0; i < amp.length; i++) amp[i] = 0.12 + 0.12 * Math.random();
+  const put = (r, g) => { const x = (r - 0.01) / cell; for (let i = Math.max(0, Math.ceil(x - 5)); i < x + 5 && i < amp.length; i++) amp[i] += g * (0.5 + 0.5 * Math.cos(Math.PI * (i - x) / 5)); };
+  const rows = p.map((v, i) => [[0, 1], [-2 * v, 0.9], [2 * (size[i] - v), 0.9], [2 * size[i], 0.55], [-2 * size[i], 0.55]]);
+  for (const [x, gx] of rows[0]) for (const [y, gy] of rows[1]) for (const [z, gz] of rows[2]) { const far = Math.hypot(x, y, z); if (far) put(far / 2, gx * gy * gz * (0.55 + 0.45 * (x * u[0] + y * u[1] + z * u[2]) / far)); }
+  for (const [x, y, z, loud] of things) { const q = [x - p[0], y - p[1], z - p[2]], far = Math.hypot(...q); put(far, loud * (0.5 + 0.5 * dot(q, u) / far)); }
+  return amp;
+}
+const demo = { on: false, timer: 0 };
+function startDemo() {
+  stopDemo();
+  demo.on = true;
+  newScan(0.00715, true);
+  Object.assign(cam, { yaw: 0.9, tilt: 0.5, far: 15, at: [0, 0, -0.1], touched: false });
+  tag('demo', 'Demo');
+  const N = 110;
+  let k = 0;
+  const ping = () => { const s = k++ / N, a = 2 * Math.PI * 1.06 * s, b = 0.92 * Math.sin(2 * Math.PI * 3.6 * s); take([Math.cos(a) * Math.cos(b), Math.sin(a) * Math.cos(b), Math.sin(b)], pretend([Math.cos(a) * Math.cos(b), Math.sin(a) * Math.cos(b), Math.sin(b)])); };
+  const end = () => { conclude(); const r = report(scan.room); say('A pretend room', r.num, r.hint); calm = performance.now() + 25000; wake(2); };
+  if (still.matches) { scan.next = Infinity; while (k < N) ping(); end(); return; }
+  const turn = () => {
+    if (!demo.on) return;
+    ping();
+    say('Scanning a pretend room', `${Math.round(progress() * 100)}%`, 'Dots: not looked at yet. Glow: an echo came from there.');
+    run();
+    if (k < N) demo.timer = setTimeout(turn, 75); else end();
+  };
+  turn();
+}
+function stopDemo() { demo.on = false; clearTimeout(demo.timer); }
+
+/* ---------- The real thing ---------- */
+const TROUBLE = {
+  denied: "The mic is blocked for this page. Allow it in your browser's site settings, then tap Start scan.",
+  none: 'No microphone found on this device.',
+  held: 'Another app is holding the mic. Close it, then tap Start scan.',
+  old: "This browser can't open the mic here. Try the link in Chrome, Edge, Firefox or Safari.",
+  audio: "The sound system wouldn't start. Tap Start scan again.",
+  numb: "Your browser keeps the motion sensors from this page, and without them it can't know where the phone points. Allow Motion sensors under Site settings in the browser's menu, or behind the icon left of the address. Then reload this page.",
+  desk: 'This needs a phone. It has to feel where it points, and this device has no motion sensors.'
+};
+let live = null, busy = false, ended = null;
+const fail = name => Object.assign(new Error(name), { name });
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+/* Where the phone points, 60 times a second, kept for a few. Sound and angles don't
+   arrive in step, so a ping waits until there's an angle from after it. */
+const feel = { past: [], waiting: [] };
+function felt(ev) {
+  if (ev.alpha == null || ev.beta == null) return;
+  feel.past.push({ t: performance.now(), u: Scan.pointing(ev.alpha, ev.beta) });
+  if (feel.past.length > 200) feel.past.shift();
+  while (feel.waiting.length && feel.waiting[0].t <= feel.past.at(-1).t) { const p = feel.waiting.shift(), u = pointed(p.t); if (u && live) take(u, p.amp); }
+}
+function pointed(t) {
+  const p = feel.past;
+  let i = p.length - 1;
+  while (i > 0 && p[i].t > t) i--;
+  const a = p[i], b = p[i + 1];
+  if (!b || a.t > t || b.t - a.t > 1000) return null;
+  const f = (t - a.t) / (b.t - a.t), u = a.u.map((x, j) => x + (b.u[j] - x) * f), long = Math.hypot(...u) || 1;
+  return u.map(x => x / long);
+}
+async function startFeeling() {
+  // iPhones want to be asked, and right after a tap. Other browsers are starting to.
+  // Whatever the answer is, what counts is whether the angles come.
+  feel.past = []; feel.waiting = [];
+  addEventListener('deviceorientation', felt);
+  await window.DeviceOrientationEvent?.requestPermission?.().catch(() => {});
+  for (let i = 0; i < 15 && !feel.past.length; i++) await wait(100);
+  if (!feel.past.length) throw fail(matchMedia('(pointer: coarse)').matches ? 'numb' : 'desk');
+}
+
+async function start() {
+  if (busy || live) return;
+  busy = true;
+  note('');
+  $('go').textContent = 'Asking for the mic…';
+  const raw = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+  let stream, ctx;
+  try {
+    await startFeeling();
+    if (!navigator.mediaDevices?.getUserMedia) throw fail('old');
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { ...raw, channelCount: 1 } })
+      .catch(err => err.name === 'OverconstrainedError' ? navigator.mediaDevices.getUserMedia({ audio: raw }) : Promise.reject(err));
+    const track = stream.getAudioTracks()[0];
+    if (track.getSettings?.().echoCancellation) await track.applyConstraints(raw).catch(() => {});
+    ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+    if (ctx.state !== 'running') await Promise.race([ctx.resume(), wait(1500)]);
+    if (ctx.state !== 'running') throw fail('audio');
+    await wire(ctx, stream, track);
+  } catch (err) {
+    stream?.getTracks().forEach(t => t.stop());
+    ctx?.close().catch(() => {});
+    removeEventListener('deviceorientation', felt);
+    live = null;
+    const why = { numb: 'numb', desk: 'desk', NotFoundError: 'none', NotReadableError: 'held', AbortError: 'held', NotAllowedError: 'denied', SecurityError: 'denied', old: 'old', audio: 'audio' }[err.name];
+    note(why ? TROUBLE[why] : 'Something went wrong starting the scan: ' + (err.message || err.name));
+  }
+  busy = false;
+  button();
+}
+
+const PERIOD = 8192;      // samples from one chirp to the next, as in the main page's 10 ft range
+async function wire(ctx, stream, track) {
+  const fs = ctx.sampleRate, engine = new S.Engine({ fs, band: 'chirp', period: PERIOD, mode: 'scan', tempC: set.temp, maxRange: 6, viewRange: 7.9 });
+  const l = { ctx, stream, track, engine, framer: new S.Framer(engine), count: 0, clock: Infinity, pings: 0, heard: 0, deaf: 0, clips: 0, back: 1, missed: 0, on: 0, side: 'both' };
+  l.loud = ctx.createGain();
+  l.loud.gain.value = set.loud / 100;
+  l.left = ctx.createGain(); l.right = ctx.createGain();
+  const out = ctx.createChannelMerger(2);
+  l.loud.connect(l.left).connect(out, 0, 0);
+  l.loud.connect(l.right).connect(out, 0, 1);
+  out.connect(ctx.destination);
+  const src = ctx.createMediaStreamSource(stream), mute = ctx.createGain();
+  mute.gain.value = 0;
+  mute.connect(ctx.destination);
+  // t: when the last of these samples was heard, on the clock of the audio
+  const heard = (x, t) => {
+    if (live !== l) return;
+    l.clock = Math.min(l.clock + 0.02, performance.now() - t * 1000);      // from that clock to the page's, leaving out how long the page was busy
+    l.count += x.length;
+    l.framer.push(x, r => ping(l, r, l.clock + (t - (l.count - (l.framer.at - PERIOD + engine.tau)) / fs) * 1000 - 30));
+  };
+  try {
+    await ctx.audioWorklet.addModule('mic-tap.js');
+    l.tap = new AudioWorkletNode(ctx, 'mic-tap', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
+    l.tap.port.onmessage = ev => heard(ev.data.x, ev.data.t);
+    l.via = 'worklet';
+  } catch {
+    l.tap = ctx.createScriptProcessor(1024, 1, 1);
+    l.tap.onaudioprocess = ev => heard(ev.inputBuffer.getChannelData(0), ctx.currentTime);
+    l.via = 'script processor';
+  }
+  src.connect(l.tap).connect(mute);
+  l.src = src;
+  track.addEventListener('ended', () => live === l && stop('The mic was taken away. Tap Start scan to try again.'));
+  ctx.addEventListener('statechange', () => live === l && ctx.state !== 'running' && ctx.state !== 'closed' && stop('Another sound interrupted it. Tap Start scan to go again.'));
+  const b = ctx.createBuffer(1, PERIOD, fs);
+  b.copyToChannel(engine.tx, 0);
+  l.node = ctx.createBufferSource();
+  l.node.buffer = b; l.node.loop = true;
+  l.node.connect(l.loud);
+  l.node.start();
+
+  stopDemo();
+  live = l;
+  newScan(engine.cell, false);
+  Object.assign(cam, { far: 14, at: [0, 0, -0.1], touched: false });
+  $('rig').classList.add('flip');
+  $('steps').hidden = true;
+  $('report').hidden = $('report-text').hidden = true;
+  scrollTo(0, 0);
+  tag('live', 'Live');
+  findSpeaker(l);
+  countdown(l);
+  run();
+  try { l.awake = await navigator.wakeLock?.request('screen'); } catch {}
+}
+async function countdown(l) {
+  for (let n = 4; n > 0; n--) {
+    if (live !== l) return;
+    say('Upside down? Turn the phone around.', `${n}`, 'Then hold it straight out, with the charging port pointing away from you.');
+    await wait(1000);
+  }
+  if (live !== l) return;
+  l.on = performance.now();
+  navigator.vibrate?.(60);
+}
+/* Play left, then right, and keep the speaker that's loudest at the mic, as the main page does. */
+function findSpeaker(l) {
+  const got = { left: [], right: [] }, skip = Math.ceil(0.42 * l.ctx.sampleRate / PERIOD), use = s => { const t = l.ctx.currentTime; l.left.gain.setTargetAtTime(s === 'right' ? 0 : 1, t, 0.004); l.right.gain.setTargetAtTime(s === 'left' ? 0 : 1, t, 0.004); l.side = s; };
+  let side = 'left', n = 0;
+  use(side);
+  l.framer.tap = block => {
+    if (++n > skip) got[side].push(l.engine.listen(block).amp);
+    if (got[side].length < 2) return;
+    if (side === 'left') { side = 'right'; n = 0; use(side); return; }
+    l.framer.tap = null;
+    const L = Math.max(...got.left), R = Math.max(...got.right);
+    l.trial = { left: +L.toPrecision(3), right: +R.toPrecision(3) };
+    use(L > 1.5 * R ? 'left' : R > 1.5 * L ? 'right' : 'both');
+  };
+}
+
+function ping(l, out, when) {
+  l.pings++;
+  l.deaf = out.heard ? 0 : l.deaf + 1;
+  if (out.clip && out.heard && ++l.clips % 3 === 0 && l.back > 0.15) { l.back *= 0.7; l.loud.gain.setTargetAtTime(set.loud / 100 * l.back, l.ctx.currentTime, 0.02); }
+  if (!l.on) return;
+  if (out.heard && !out.skipped) {
+    l.heard++;
+    l.direct = out.direct; l.hush = out.hush;
+    feel.waiting.push({ t: when, amp: l.engine.amp.slice() });
+    if (feel.waiting.length > 9) { feel.waiting.shift(); l.missed++; }
+  }
+  const done = progress();
+  say('Scanning', `${Math.floor(done * 100)}%`, l.deaf > 6 ? "Can't hear the chirp. Turn media volume up and Bluetooth off." : l.missed > 12 ? "The motion sensors went quiet. Tap Finish, and start again." : next(l));
+  if (done >= 1 || performance.now() - l.on > 90000) finish(l);
+}
+/* What to do next: wherever most of the dots still are. */
+function next(l) {
+  const a = feel.past.at(-1), b = feel.past.at(-13);
+  if (a && b && Math.acos(Math.min(1, dot(a.u, b.u))) / (a.t - b.t) * 1000 > 2.2) return 'Slower. Give the echoes time to come back.';
+  let high = 0, low = 0, level = 0;
+  for (const i of scan.left) { const z = TODO[i][2]; z > 0.45 ? high++ : z < -0.45 ? low++ : level++; }
+  const n = scan.left.size;
+  if (performance.now() - l.on < 5000 || n > TODO.length * 0.6) return 'Arm straight. Turn slowly, and tip it up and down as you go.';
+  if (high > 0.6 * n) return 'Nearly everything left is up high. Point at the ceiling too.';
+  if (low > 0.6 * n) return 'Nearly everything left is down low. Point at the floor too.';
+  return n ? 'Keep going, over where the dots are.' : 'Nearly there. Keep moving.';
+}
+async function finish(l) {
+  if (live !== l) return;
+  silence(l);
+  navigator.vibrate?.([120, 80, 120]);
+  say('Scan done', '…', 'Working it out.');
+  draw();
+  await wait(60);      // let that show first
+  conclude();
+  const r = report(scan.room);
+  say('Your room', r.num, r.hint);
+  text('speak', r.aloud);
+  calm = performance.now() + 60000;
+  cam.touched = false;
+  wake(2);
+  $('report').hidden = false;
+}
+/* Mic and sound off. */
+function silence(l) {
+  live = null;
+  ended = l;
+  try { l.node.stop(); } catch {}
+  l.stream.getTracks().forEach(t => t.stop());
+  l.ctx.close().catch(() => {});
+  l.awake?.release?.().catch?.(() => {});
+  l.took = l.on ? (performance.now() - l.on) / 1000 : 0;
+  tag('off', 'Mic off');
+  button();
+}
+function stop(why) {
+  const l = live;
+  if (!l) return;
+  silence(l);
+  upright();
+  $('steps').hidden = false;
+  note(why);
+  startDemo();
+}
+function button() {
+  const b = $('go');
+  b.classList.toggle('on', !!live);
+  b.textContent = live ? 'Finish' : ended ? 'Scan again' : 'Start scan';
+}
+/* While scanning, the screen is upside down, because the charging port points away. After
+   that it goes by which end of the phone is up. */
+function upright() { $('rig').classList.remove('flip'); removeEventListener('deviceorientation', felt); }
+addEventListener('deviceorientation', ev => {
+  if (live || !$('rig').classList.contains('flip') || ev.beta == null) return;
+  if (ev.beta > 25 && ev.beta < 155) upright();
+});
+
+$('go').addEventListener('click', () => {
+  if (!live) return start();
+  if (scan.scanner.pings.length < 30) { const l = live; silence(l); upright(); $('steps').hidden = false; note('That was too short to see anything. A scan takes about 20 seconds.'); startDemo(); } else finish(live);
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (live) stop('Stopped when you left the page, so the mic is off. Tap Start scan to go again.'); }
+  else wake(0.5);
+});
+
+/* For looking into it later: levels and directions, no sound. */
+$('report').addEventListener('click', async () => {
+  const l = ended, c = scan.scanner, room = scan.room, q = l.track.getSettings?.() || {}, db = v => Math.round(20 * Math.log10(v + 1e-9));
+  const t = `Pocket sonar 3D scan\n${navigator.userAgent}\n${JSON.stringify(set)}`
+    + `\naudio ${l.ctx.sampleRate} Hz via ${l.via}, mic ${q.sampleRate || '?'} Hz, echo cancel ${q.echoCancellation}, noise suppress ${q.noiseSuppression}, auto gain ${q.autoGainControl}`
+    + `\npings ${l.pings}, heard ${l.heard}, used ${c.pings.length}, without a direction ${l.missed}, clipped ${l.clips}, turned down to ${l.back.toFixed(2)}, ${l.took.toFixed(0)} s, ${Math.round(progress() * 100)}% covered`
+    + `\nspeaker ${l.side}, trial ${JSON.stringify(l.trial || null)}, direct ${db(l.direct || 0)} dB, noise ${db(l.hush || 0)} dB`
+    + `\narm ${room ? room.arm.toFixed(2) : '?'} m, size ${room ? room.dims.map(d => d ? d.m.toFixed(3) + (d.sure ? '' : '~') : '?').join(' x ') : '?'} m`
+    + `\nsides ${room ? room.sides.map(f => f ? `${Math.round(Math.atan2(f.n[1], f.n[0]) * 180 / Math.PI)}° ${f.d.toFixed(2)}m ${f.s.toFixed(2)} ${f.sure.toFixed(2)}` : 'none').join(', ') : 'none'}`
+    + `\n${Scan.pack(c)}`;
+  $('report-text').textContent = t; $('report-text').hidden = false;
+  try { await navigator.clipboard.writeText(t); $('report').textContent = 'Copied'; } catch { $('report').textContent = 'Press and hold to copy it'; }
+  setTimeout(() => $('report').textContent = 'Copy a report', 2500);
+});
+
+startDemo();
+}
+</script>
+</body>
+</html>

@@ -25,11 +25,11 @@ const ADDRESS = `http://localhost:${server.address().port}/`;
 // The page asks Google for its lettering. Here the same letters come from npm.
 const FACE = (style, file) => `@font-face{font-family:Saira;font-style:${style};font-weight:400 700;font-stretch:50% 125%;src:url(https://fonts.gstatic.com/${file})}`;
 
-// before: code to run in the page before anything else. room: false leaves the real microphone alone.
+// at: another page than the main one. before: code to run in the page before anything else. room: false leaves the real microphone alone.
 // What comes back:
 //   see(about, want)   waits until the screen shows all of `want`, and passes or fails
 //   close()            closes the page, and fails if the page had errors. Takes a pattern for ones that are fine
-export async function open({ width = 390, height = 740, scheme = 'light', density = 2, phone = true, userAgent, args = [], before = '', room = true } = {}) {
+export async function open({ at = '', width = 390, height = 740, scheme = 'light', density = 2, phone = true, userAgent, args = [], before = '', room = true } = {}) {
   const browser = await chromium.launch({
     args: ['--autoplay-policy=no-user-gesture-required', ...args],
     executablePath: process.env.CHROME || undefined, // a browser that's on this computer already
@@ -50,7 +50,7 @@ export async function open({ width = 390, height = 740, scheme = 'light', densit
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => { if (['error', 'warning'].includes(message.type())) errors.push(message.text()); });
   await page.addInitScript(`${before};${room ? ROOM : ''}`);
-  await page.goto(ADDRESS);
+  await page.goto(ADDRESS + at);
 
   // What somebody would see on the screen right now
   const read = () => page.evaluate(() => {

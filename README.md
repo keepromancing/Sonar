@@ -4,6 +4,7 @@ One page that turns a phone into a sonar. It chirps through the speaker, listens
 
 - **Measure** reads the distance to the nearest strong echo. Tap another one, under the chart or on it, to follow that instead.
 - **Motion** learns a still room in about two seconds, then shows only what moves.
+- **3D scan** makes a picture of the room you stand in. Hold the phone out, turn around once, and it draws the walls, the floor and the ceiling, and says how big the room is.
 - **Chirp** is a short rising chirp anybody can hear. **Quiet** chirps between 17 and 21 kHz, which most adults can't hear. Kids, cats and dogs can.
 
 The chart is drawn like a depth sounder's. The phone is at the top, farther is down, and the newest ping is on the right.
@@ -14,13 +15,15 @@ The chart is drawn like a depth sounder's. The phone is at the top, farther is d
 
 In a tidy pretend room, it reads walls from 1½ to 15 feet away to the nearest half inch.
 
+**The 3D scan has never been tried on a real phone.** In pretend rooms as messy as real ones, it finds 19 of 20 walls, floors and ceilings in 20 seconds. Lengths it's sure of are usually right to half an inch, and about 1 in 50 is far off. Lengths it isn't sure of get a **~**.
+
 For scale, [BatMapper](https://researchconnect.suny.edu/en/publications/batmapper-acoustic-sensing-based-indoor-floor-plan-construction-u/), a phone sonar that researchers built in 2017, got within 1 to 2 cm at up to about 4 m. Take that as the best case.
 
 Don't use it where a wrong number could hurt somebody.
 
 ## Run it
 
-On a phone, open https://keepromancing.github.io/Sonar/app/ in Chrome or Safari and tap **Start sonar**. That's what's on `main`.
+On a phone, open https://keepromancing.github.io/Sonar/app/ in Chrome or Safari and tap **Start sonar**. The scanner is behind **3D scan**, in the top right corner. That's what's on `main`.
 
 To work on it, use a computer with Python:
 
@@ -41,17 +44,28 @@ Browsers only hand out a microphone over https or from the same computer. So a p
 
 Hard, flat things answer clearly. Curtains, sofas and clothes swallow most of the sound.
 
+## Scan a room
+
+1. Stand in the middle of the room. Media volume up, Bluetooth off, as above.
+2. Tap **Start scan**. The screen turns upside down, so that you turn the phone around: the charging port points away from you.
+3. Hold it straight out, by the other end. Turn slowly all the way around on one spot, and keep tipping the phone up to the ceiling and down to the floor.
+
+The dots show where you haven't pointed yet. It stops by itself after 15 to 25 seconds, and the phone buzzes. Then drag the room to look around.
+
+It needs the phone's motion sensors. Some browsers keep those from pages until you allow them in the site settings. The page says so if that's the case.
+
 ## What it can't do
 
-- **Tell direction.** One speaker and one mic give distance only, so side walls, the floor and the ceiling show up too.
+- **Tell direction while it's held still.** One speaker and one mic give distance only, so side walls, the floor and the ceiling show up too. The 3D scan gets direction from moving.
 - **See the last few inches.** The phone hears itself first, which covers anything nearer than about 5 inches, or 8 in Quiet.
 - **Look into water or through walls.** Sound in air bounces off both.
+- **Scan small things or odd shapes.** The 3D scan looks for a room with four square corners. Big furniture shows as a glow at best.
 
 ## Privacy
 
 Sound is worked out on the device. It isn't recorded, kept or sent anywhere, and the mic is off unless the page says **Live**. Settings stay in the browser. The one thing the page asks another site for is its lettering, from Google Fonts.
 
-**Copy a report** makes a text with echo levels, the last 40 readings, settings and the browser's version, for finding out what went wrong. Tap Stop first, while the phone still points at the wall: the report describes the last moment it listened. It has no sound in it, and it goes nowhere unless you paste it somewhere.
+**Copy a report** makes a text with echo levels, the last 40 readings, settings and the browser's version, for finding out what went wrong. Tap Stop first, while the phone still points at the wall: the report describes the last moment it listened. It has no sound in it, and it goes nowhere unless you paste it somewhere. The one from a 3D scan also holds the scan: where the phone pointed, and roughly how loud the echoes were at each distance. From that, anybody can work out the size of the room.
 
 ## Changing it
 
@@ -67,11 +81,11 @@ The page is plain HTML, CSS and JavaScript in `app/`. Edit a file and reload.
 
 The first two are needed once. If there's a Chromium on the computer already, skip the second line and put its path in `CHROME`.
 
-`npm test` takes about five minutes. Its three parts also run alone:
+`npm test` takes about eight minutes. Its three parts also run alone:
 
-- `npm run logic` tests the sonar by itself, in pretend rooms. About a minute.
-- `npm run browser` works the whole page, with a pretend room on its mic. About three minutes.
-- `npm run look` takes pictures at every size, and checks that everything can be read and tapped. Half a minute.
+- `npm run logic` tests the sonar by itself, in pretend rooms. About a minute and a half.
+- `npm run browser` works the whole page, with a pretend room on its mic. About five minutes.
+- `npm run look` takes pictures at every size, and checks that everything can be read and tapped. About a minute and a half.
 
 Each says what it found, and ends with an error if something is off. GitHub runs all three on every pull request.
 

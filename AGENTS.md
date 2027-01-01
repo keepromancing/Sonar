@@ -1,6 +1,6 @@
 # Guide for agents
 
-Pocket sonar is one page that measures distances with sound. It chirps through a phone's speaker, listens with its mic, and times the echoes. It's a personal project, used on a phone.
+Pocket sonar is a page that measures distances with sound. It chirps through a phone's speaker, listens with its mic, and times the echoes. A second page, the 3D scan, makes a picture of a whole room. It's a personal project, used on a phone.
 
 Read this file first. Then, only as you need them:
 
@@ -19,11 +19,12 @@ This repo is public. Keep names, addresses, devices and anything else about the 
 python3 -m http.server 8206 --directory app   run it, then open http://localhost:8206
 npm install                                    once, for the tests
 npx playwright install chromium                once, or put the path of a Chromium you have in CHROME
-npm test                                       everything, as GitHub runs it on every pull request: about five minutes
-npm run logic                                  the sonar without a page: about a minute
-npm run browser                                the whole page with a pretend room on its mic: about three minutes
+npm test                                       everything, as GitHub runs it on every pull request: about eight minutes
+npm run logic                                  the sonar without a page: a minute and a half
+npm run browser                                both pages with a pretend room on their mic: about five minutes
 node tests/logic/rooms.mjs 50 -v               fewer rooms, and what it heard in the ones it got wrong
 node tests/logic/messy-rooms.mjs 150 -v        the same in messy rooms, 150 for each sound and range
+node tests/logic/scan.mjs 100 -v               the 3D scan in 100 messy rooms, each on its own
 node tests/browser/modes.mjs motion            only the parts with that word in their name
 node --jitless tests/logic/speed.mjs           how fast it is with the JavaScript compiler off
 node tests/look.mjs before                     pictures at every size, into tests/pictures/
@@ -34,13 +35,17 @@ Every test passes or fails by itself. Their limits sit a little under what the a
 ## Where things are
 
 ```
-app/index.html           the page: layout, styles, and all the code that isn't about sound
+app/index.html           the main page: layout, styles, and all the code that isn't about sound
 app/engine.js            the sonar: chirp, timing, echoes, tracking. Knows nothing of pages or mics, so it runs in Node too
+app/scan.html            the 3D scan's page, with its own copy of the styles and of the code for the mic
+app/scan.js              the 3D scan: from pings and directions to a room. Knows nothing of pages either
 app/mic-tap.js           runs on the audio thread and passes the mic's samples to the page
 tests/logic/             the engine against pretend phones in pretend rooms
 tests/browser/           the whole page in Chromium, as somebody would use it
 tests/support/rig.mjs    the pretend phone and rooms for Node
 tests/support/messy-room.mjs   a room as messy as a real one: walls that reflect each other, corners, clutter
+tests/support/sweep.mjs  somebody who sweeps a phone over such a room, for the 3D scan
+tests/support/rescan.mjs turns a report from a 3D scan back into the scan, to work on what a real phone heard
 tests/support/room.js    the pretend room for the browser: whatever the page plays comes back through its mic
 tests/support/open.mjs   opens the page and reads what's on its screen
 tests/look.mjs           pictures, and a few checks of sizes
@@ -80,17 +85,38 @@ And in `app/index.html`:
 | `offerLink()`, `micState()` | What the page does where it can't have the mic |
 | `changed()`, `paint()` | What every control does |
 
+In `app/scan.js`:
+
+| Name | What it is |
+| --- | --- |
+| `Scanner.add()` | One ping in, with where the phone pointed. Turns loudness into votes from 0 to 1 |
+| `vote()`, `places()` | The picture: how many votes each place in the room gets |
+| `flat()`, `spot()` | How well all pings agree on a flat surface somewhere, or on a corner |
+| `room()` | The box that fits best: four walls, floor and ceiling |
+| `size()`, `ring()` | The room's length, width and height from sound that bounces back and forth, and the arm's length along with them |
+| `sure()` | Tells real sides from made-up ones |
+| `pack()` | The scan as text, for the report |
+
+And in `app/scan.html`:
+
+| Name | What it is |
+| --- | --- |
+| `take()`, `conclude()` | What happens with every ping, and at the end. The demo goes through the same two |
+| `felt()`, `pointed()` | The angles from the motion sensors, and which of them belongs to a ping |
+| `draw()` | The whole picture, on a plain 2D canvas |
+| `next()`, `report()` | What to do next, and what came out, in words |
+
 ## Rules
 
 Each of these is deliberate. Claude chose them while building the page on December 31, 2026, and the owner hasn't gone through them one by one. Ask the owner before changing one.
 
 1. **Nothing to install and no build step.** Plain HTML, CSS and JavaScript. Playwright and the font from npm are for the tests only.
-2. **Sound never leaves the device,** and is never recorded or kept. The report has levels, distances and settings only.
+2. **Sound never leaves the device,** and is never recorded or kept. The report has levels, distances, directions and settings only.
 3. **The mic is on only while the page says Live.** It goes off on Stop, and when somebody leaves the page.
 4. **Never pass off a made-up reading as a real one.** Anything simulated says Demo.
 5. **Say how sure it is.** Strong, clear or faint, how steady, and what to do when there's nothing to read.
 6. **Time echoes from the direct path,** never from when the chirp was played. See `docs/reference.md`.
-7. **Never draw a direction.** One speaker and one mic can't know it, so no sweeping radar line.
+7. **Never draw a direction that isn't known.** One speaker and one mic can't know it while the phone is held still, so no sweeping radar line. Only the 3D scan can, because it moves the phone and measures where that points. The owner asked for it.
 8. **Be light enough for a phone with the JavaScript compiler off,** as in hardened browsers. Check with `--jitless`.
 
 ## Finishing a change
@@ -106,6 +132,9 @@ Don't merge, and never push to `main`. That's the owner's.
 ## Traps
 
 - **Passing tests don't mean it works on a phone.** They use pretend speakers, mics and rooms. A report from a real phone is worth more than all of them.
+- **Pretend walls are mirrors.** In the scanner's pretend rooms they're perfectly flat and face each other perfectly, so sound bounces back and forth between them more than it may in a real room. The sizes lean on that. Believe a real report over `tests/logic/scan.mjs`.
+- **The scanner's directions are all off by the same bit.** The arm starts beside the spine, so the room comes out turned by up to 20 degrees. Nobody can tell, since it has no compass either.
+- **Some browsers keep the motion sensors off** until somebody allows them for the site, and then the page has to be loaded again. `startFeeling()` notices by waiting for the first angle.
 - **Tidy rooms flatter it.** In `rooms.mjs` the wall stands far clear of everything else. In reports from a real phone it hardly did. Judge which echo it picks by `messy-rooms.mjs`.
 - **The Claude app can't pass its mic to a page.** There, `offerLink()` turns the Start button into Copy link, and the demo keeps running.
 - **On claude.ai, allowing the mic reloads the page.** The tap that asked still ends in a refusal. So `start()` waits a moment before it calls that a no, and after the reload the page says to tap once more.

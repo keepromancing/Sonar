@@ -11,6 +11,9 @@
 //   volume, vol                how loud the speaker is: before the start, and while it runs
 //   hiss                       how loud the noise is. Turn it up for a bang
 //   refuse                     the name of the error that asking for the mic should give
+//   empty                      set before the start: nothing in the room but the phone
+//   swing(...)                 for the 3D scanner: a box room, and somebody who sweeps the phone
+//                              over it, with the angles a browser would give. Goes with `empty`
 (() => {
   const AC = window.AudioContext;
   const connect = AudioNode.prototype.connect;
@@ -83,12 +86,39 @@
       const far = path(room.L, trip(metres) + 0.1, g * 0.5);
       return { to: (there, seconds) => { near(trip(there), seconds); far(trip(there) + 0.1, seconds); } };
     };
-    room.wall = room.put(1.5, 0.85);
-    // Whoever holds the phone, a table, and a wall off to the side
-    room.put(0.45, 0.16);
-    room.put(1.05, 0.15);
-    room.put(2.6, 0.2);
+    if (!room.empty) {
+      room.wall = room.put(1.5, 0.85);
+      // Whoever holds the phone, a table, and a wall off to the side
+      room.put(0.45, 0.16);
+      room.put(1.05, 0.15);
+      room.put(2.6, 0.2);
+    }
+    room.surround?.();
   }
+
+  room.swing = ({ size = [4.2, 3.3, 2.45], at = [1.8, 1.5, 1.35], arm = 0.62, seconds = 17, gone = [] } = {}) => {
+    let echoes = [];
+    // Every wall, edge and corner is where the phone's mirror image seems to be. Between two facing
+    // walls sound also goes back and forth, and that takes the same time wherever the phone is.
+    room.surround = () => {
+      const sides = [0, 1, 2].map((axis) => [null, ...[0, size[axis]].filter((_, side) => !gone.includes(`${axis}${side}`))]);
+      for (const x of sides[0]) for (const y of sides[1]) for (const z of sides[2]) {
+        const spot = [x, y, z], bounces = spot.filter((v) => v !== null).length;
+        if (bounces) echoes.push({ spot, echo: room.put(Math.hypot(...spot.map((v, i) => (v === null ? 0 : v - at[i]))), 0.9 * 0.7 ** bounces) });
+      }
+      size.forEach((long, axis) => { if (sides[axis].length === 3) room.put(long, 0.35); });
+    };
+    const begin = performance.now();
+    setInterval(() => {
+      const s = (performance.now() - begin) / 1000 / seconds;
+      const yaw = 2 * Math.PI * s, pitch = 0.95 * Math.sin(2 * Math.PI * 3.6 * s);
+      const u = [Math.cos(yaw) * Math.cos(pitch), Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch)];
+      const phone = at.map((v, i) => v + arm * u[i]);
+      for (const { spot, echo } of echoes) echo.to(Math.hypot(...spot.map((v, i) => (v === null ? 0 : v - phone[i]))), 0.03);
+      const degrees = 180 / Math.PI;
+      if (!room.numb) window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: Math.atan2(u[0], -u[1]) * degrees, beta: -Math.asin(u[2]) * degrees, gamma: 0 }));
+    }, 16);
+  };
 
   // Whatever goes to the speakers also goes into the room.
   AudioNode.prototype.connect = function (to, ...rest) {
