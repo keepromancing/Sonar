@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pocket sonar</title>
+<meta name="claude:search" content="A working sonar for a phone or laptop. It chirps through the speaker, listens with the mic, and shows how far away walls and objects are, in feet or meters. A scrolling depth-sounder chart in deep teal sits over a dive-yellow control deck, with a large distance readout. Also watches a still room for movement. Also known as an echo rangefinder, acoustic tape measure, echolocation app or fish-finder style display.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:ital,wdth,wght@0,50..125,400..700;1,50..125,400..700&display=swap">
+<style>
+/* A handheld depth sounder: dive-yellow housing, deep-water screen, one orange mark for the echo being read. */
+:root{color-scheme:light dark;--deep:#062f37;--foam:#ecfcf4;--mist:#a6d1c7;--lock:#ff7d52;
+--deck:light-dark(#ffd21f,#10282e);--ink:light-dark(#0a262c,#f3ead0);--soft:light-dark(#3d4a2f,#b9c4b4);
+--key:light-dark(#0a262c,#ffd21f);--keyink:light-dark(#ffd21f,#0a262c);--rule:light-dark(#0a262c40,#f3ead040)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--deck);color:var(--ink);font:500 16px/1.45 Saira,"Roboto Condensed","Arial Narrow",system-ui,sans-serif;font-stretch:90%;overflow-x:clip}
+h1,h2,h3,p,fieldset{margin:0;padding:0;border:0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--lock);outline-offset:2px}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#app{height:100%}
+#rig{height:100%;min-height:540px;display:grid;grid-template-rows:minmax(0,1fr) auto}
+#rig:has(#note:not([hidden])){min-height:670px}
+#rig.flip{rotate:180deg}
+#screen{background:var(--deep);color:var(--foam);display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#bar{display:flex;align-items:center;gap:12px;height:48px;padding:0 16px;--claude-color:var(--foam);--claude-background:transparent}
+#bar h1{font-size:18px;font-weight:600;line-height:1}
+#tag{display:inline-flex;align-items:center;gap:7px;font-size:14px;line-height:1;color:var(--mist);margin-inline-end:auto}
+#tag i{width:9px;height:9px;border-radius:50%;background:var(--mist)}
+#tag[data-s=live] i{background:var(--lock)}
+#tag[data-s=demo]{background:#ffd21f;color:#0a262c;font-weight:600;padding:5px 9px;border-radius:5px}
+#tag[data-s=demo] i{display:none}
+#sea{position:relative}
+#chart{position:absolute;inset:0;z-index:-2;width:100%;height:100%;cursor:crosshair}
+#read{position:absolute;left:0;top:0;padding:8px 76px 26px 16px;max-width:100%;pointer-events:none;text-shadow:0 0 8px var(--deep),0 0 2px var(--deep)}
+#read::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--deep);opacity:.9;-webkit-mask:linear-gradient(90deg,#000 58%,#0000),linear-gradient(#000 74%,#0000);-webkit-mask-composite:source-in;mask:linear-gradient(90deg,#000 58%,#0000),linear-gradient(#000 74%,#0000);mask-composite:intersect}
+#sea{isolation:isolate}
+#what{font-size:15px;color:var(--mist)}
+#num{display:flex;align-items:baseline;gap:5px;font-size:clamp(64px,21vw,104px);line-height:.95;font-weight:600;font-stretch:66%;font-variant-numeric:tabular-nums;letter-spacing:-.01em;margin-inline-start:-3px}
+#num small{font-size:.3em;font-weight:500;font-stretch:80%;letter-spacing:0;margin-inline-end:9px;color:var(--mist)}
+#num.old{opacity:.45}
+#hint{font-size:15px;line-height:1.35;max-width:30ch;min-height:2.7em}
+#picks{display:flex;gap:8px;padding:8px 16px 12px;overflow-x:auto;scrollbar-width:none;min-height:64px;align-items:center}
+#picks button{flex:none;height:44px;padding:0 14px;border-radius:8px;border:1.5px solid #a6d1c766;background:none;color:var(--foam);font-variant-numeric:tabular-nums}
+#picks button[aria-pressed=true]{background:var(--foam);border-color:var(--foam);color:var(--deep);font-weight:600}
+#picks button.main:not([aria-pressed=true]){border-color:var(--lock)}
+#deck{padding:14px 16px 18px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-content:center}
+#note{grid-column:1/-1;line-height:1.35;max-width:60ch}
+#note code{user-select:all;font:inherit;text-decoration:underline;overflow-wrap:anywhere}
+#go{grid-column:1/-1;height:60px;border:0;border-radius:12px;background:var(--key);color:var(--keyink);font-size:21px;font-weight:600;box-shadow:inset 0 -4px 0 #0000004d}
+#go:active{box-shadow:inset 0 3px 0 #0000004d}
+#go.on{background:#d8431c;color:#fff}
+#go:disabled{opacity:.6}
+.seg{display:flex;position:relative;border-radius:10px;overflow:hidden;height:46px}
+.seg::after{content:"";position:absolute;inset:0;border:2px solid var(--key);border-radius:10px;pointer-events:none}
+.seg label{flex:1;position:relative;display:grid;place-items:center;cursor:pointer;text-align:center;line-height:1.1}
+.seg label+label{border-inline-start:2px solid var(--key)}
+.seg input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.seg label:has(:checked){background:var(--key);color:var(--keyink);font-weight:600}
+.seg label:has(:focus-visible){outline:3px solid var(--lock);outline-offset:-5px}
+.plain{height:46px;padding:0 14px;border:2px solid var(--key);border-radius:10px;background:none}
+.plain[aria-pressed=true]{background:var(--key);color:var(--keyink);font-weight:600}
+@media (min-width:600px) and (max-width:859px) and (max-height:520px){
+#rig{grid-template-rows:none;grid-template-columns:minmax(0,1fr) minmax(270px,330px);min-height:320px}
+}
+@media (min-width:860px){
+#app{height:auto;display:grid;grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:auto 1fr auto}
+#rig{display:contents}
+#screen{grid-area:1/1/3/2;position:sticky;top:0;height:100vh;min-height:480px;max-height:920px}
+#deck{grid-area:1/2;padding:24px 24px 8px}
+#tune{grid-area:2/2}
+#how{grid-area:3/1/4/3}
+#flip{display:none}
+#range{grid-column:1/-1}
+#chart{rotate:none}
+}
+</style>
+<main id="app">
+<section id="rig" aria-label="Sonar">
+  <div id="screen">
+    <claude-header id="bar"><h1>Pocket sonar</h1><span id="tag" data-s="demo"><i></i><span id="tag-text">Demo</span></span></claude-header>
+    <div id="sea">
+      <canvas id="chart" role="img" aria-label="Echo history. Distance runs down the chart and the newest ping is on the right."></canvas>
+      <div id="read">
+        <p id="what">A pretend wall</p>
+        <p id="num">&nbsp;</p>
+        <p id="hint"></p>
+      </div>
+    </div>
+    <div id="picks" role="group" aria-label="Which echo the big number follows"></div>
+  </div>
+  <div id="deck">
+    <p id="note" role="status" hidden></p>
+    <button id="go" type="button">Start sonar</button>
+    <fieldset class="seg" id="mode"><legend class="sr">Mode</legend>
+      <label><input type="radio" name="mode" id="mode-measure" value="measure" checked><span>Measure</span></label>
+      <label><input type="radio" name="mode" id="mode-motion" value="motion"><span>Motion</span></label>
+    </fieldset>
+    <fieldset class="seg" id="band"><legend class="sr">Sound</legend>
+      <label><input type="radio" name="band" id="band-chirp" value="chirp" checked><span>Chirp</span></label>
+      <label><input type="radio" name="band" id="band-quiet" value="quiet"><span>Quiet</span></label>
+    </fieldset>
+    <fieldset class="seg" id="range"><legend class="sr">Range</legend>
+      <label><input type="radio" name="range" id="range-0" value="0"><span>5 ft</span></label>
+      <label><input type="radio" name="range" id="range-1" value="1" checked><span>10 ft</span></label>
+      <label><input type="radio" name="range" id="range-2" value="2"><span>20 ft</span></label>
+    </fieldset>
+    <button class="plain" id="flip" type="button" aria-pressed="false">Flip screen</button>
+  </div>
+  <p class="sr" id="speak" role="status"></p>
+</section>
+
+<style>
+#how{background:var(--deep);color:var(--foam)}
+.wrap{max-width:1160px;margin:0 auto;padding:40px max(16px,4vw) 44px}
+.wrap h2{font-size:34px;line-height:1.05;font-weight:600;font-stretch:78%;margin-bottom:18px}
+#how svg{display:block;width:100%;max-width:760px;height:auto}
+.under{display:flex;justify-content:space-between;gap:24px;max-width:760px;margin:8px 0 28px;font-size:15px;line-height:1.3}
+.tips{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:22px 40px}
+.tips h3{font-size:19px;font-weight:600;line-height:1.2;margin-bottom:4px}
+.tips p{max-width:52ch;color:#d3ebe3}
+#how h2:not(:first-child){margin-top:42px}
+</style>
+<section id="how">
+  <div class="wrap">
+    <h2>Point the charging-port end</h2>
+    <svg viewBox="0 0 760 197" role="img" aria-label="A phone lying flat with its charging-port end facing a wall. A chirp leaves that end, bounces off the wall, and comes back to the mic.">
+      <rect x="690" y="0" width="70" height="196" fill="#0f4a53"/><rect x="690" y="0" width="7" height="196" fill="#a6d1c7"/>
+      <path d="M0 196H760" stroke="#a6d1c7" stroke-width="2"/>
+      <g fill="none" stroke="#a6d1c7" stroke-width="4" stroke-linecap="round"><path d="M318 74q16 26 0 52"/><path d="M372 56q28 44 0 88"/><path d="M426 40q38 60 0 120"/><path d="M482 26q48 74 0 148"/></g>
+      <g fill="none" stroke="#ff7d52" stroke-width="4" stroke-linecap="round"><path d="M640 34q-42 66 0 132"/><path d="M588 48q-32 52 0 104"/></g>
+      <path d="M560 100H352m0 0 18-11m-18 11 18 11" fill="none" stroke="#ff7d52" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="30" y="56" width="252" height="88" rx="17" fill="#ffd21f"/><rect x="40" y="66" width="232" height="68" rx="8" fill="#062f37"/>
+      <path d="M50 88q40-12 74 4t72-2 66 8v28H50z" fill="#17847c"/><path d="M50 88q40-12 74 4t72-2 66 8" fill="none" stroke="#ecfcf4" stroke-width="4"/>
+      <rect x="278" y="88" width="7" height="24" rx="2" fill="#0a262c"/><circle cx="281" cy="72" r="2.6" fill="#0a262c"/><path d="M281 120v14" stroke="#0a262c" stroke-width="4" stroke-dasharray="2 2.5"/>
+      </svg>
+    <p class="under"><span>Speaker and mic sit beside the charging port</span><span>Wall</span></p>
+    <div class="tips">
+      <div><h3>Turn it around, then flip the screen</h3><p>That end usually faces you. Turn the phone so it faces the wall, and tap Flip screen to read it right way up.</p></div>
+      <div><h3>Pick something hard and flat</h3><p>Walls, doors, windows and tables answer clearly. Curtains, sofas and clothes swallow most of the sound.</p></div>
+      <div><h3>Hold it away from yourself</h3><p>You echo too, a foot or two behind the phone. If the big number sticks to you, tap another distance under the chart.</p></div>
+      <div><h3>Media volume up, Bluetooth off</h3><p>The chirp has to come out of the phone's own speaker. About three quarters volume is plenty.</p></div>
+      <div><h3>Motion wants a still phone</h3><p>Set it down and leave it. It learns the room in about two seconds, then shows only what changes.</p></div>
+      <div><h3>Quiet isn't quiet to everyone</h3><p>It chirps at 17 to 21 kHz. Most adults can't hear that. Kids, cats and dogs can, so keep it off around them.</p></div>
+    </div>
+    <h2>What it can't do</h2>
+    <div class="tips">
+      <div><h3>Tell you the direction</h3><p>One speaker and one mic give distance only. Side walls, the floor and the ceiling all show up as their own lines.</p></div>
+      <div><h3>See the last few inches</h3><p>The phone hears its own chirp through its body first. That covers up anything nearer than about 5 inches, or 8 in Quiet.</p></div>
+      <div><h3>Look into water or through walls</h3><p>Sound in air bounces off both. Over a lake it reads the distance to the surface, not the bottom.</p></div>
+      <div><h3>Replace a tape measure</h3><p>Phone sonar built by researchers measured walls to within 1 to 2 cm at up to about 4 m (BatMapper, 2017). Treat this as the same at best.</p></div>
+    </div>
+  </div>
+</section>
+
+<style>
+#tune .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px 44px}
+@media (min-width:860px){#tune .wrap{padding:24px 24px 40px}#tune h2{font-size:26px}}
+.set .top{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:18px;font-weight:600;margin-bottom:8px}
+.set output{font-variant-numeric:tabular-nums}
+.set p{color:var(--soft);font-size:15px;margin-top:8px;max-width:50ch}
+.set input[type=range]{appearance:none;width:100%;height:44px;margin:0;background:none;cursor:pointer}
+.set input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--key)}
+.set input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--key)}
+.set input[type=range]::-webkit-slider-thumb{appearance:none;width:28px;height:28px;margin-top:-11px;border-radius:8px;background:var(--key);border:3px solid var(--deck);outline:2px solid var(--key)}
+.set input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:8px;background:var(--key);border:3px solid var(--deck);outline:2px solid var(--key)}
+.step{display:grid;grid-template-columns:56px 1fr 56px;align-items:center;text-align:center;border:2px solid var(--key);border-radius:10px;height:50px;overflow:hidden}
+.step button{height:100%;border:0;background:var(--key);color:var(--keyink);font-size:24px;line-height:1}
+.both{display:flex;gap:10px;flex-wrap:wrap}
+#tune>.wrap>.both{margin-top:34px;border-top:2px solid var(--rule);padding-top:24px}
+#report-text{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.45 ui-monospace,Menlo,Consolas,monospace;border:2px solid var(--rule);border-radius:10px;padding:14px;margin-top:14px;user-select:all}
+</style>
+<section id="tune">
+  <div class="wrap">
+    <h2>Tuning</h2>
+    <div class="grid">
+      <div class="set"><div class="top"><label for="loud">Loudness</label><output id="loud-out" for="loud"></output></div>
+        <input type="range" id="loud" min="10" max="100" step="5">
+        <p>On top of your phone's media volume. Keep the speaker end away from ears.</p></div>
+      <div class="set"><div class="top"><label for="temp">Air temperature</label><output id="temp-out" for="temp"></output></div>
+        <input type="range" id="temp" min="-10" max="45" step="0.5">
+        <p id="temp-note"></p></div>
+      <div class="set"><div class="top"><span id="units-l">Units</span></div>
+        <fieldset class="seg" id="units" aria-labelledby="units-l">
+          <label><input type="radio" name="units" id="units-ft" value="ft"><span>Feet</span></label>
+          <label><input type="radio" name="units" id="units-m" value="m"><span>Meters</span></label>
+        </fieldset></div>
+      <div class="set"><div class="top"><span id="side-l">Speaker</span><output id="side-out"></output></div>
+        <fieldset class="seg" id="side" aria-labelledby="side-l">
+          <label><input type="radio" name="side" id="side-auto" value="auto"><span>Auto</span></label>
+          <label><input type="radio" name="side" id="side-left" value="left"><span>Left</span></label>
+          <label><input type="radio" name="side" id="side-right" value="right"><span>Right</span></label>
+          <label><input type="radio" name="side" id="side-both" value="both"><span>Both</span></label>
+        </fieldset>
+        <p>Auto tries each one and keeps the speaker nearest the mic.</p></div>
+      <div class="set"><div class="top"><span>Smear near zero</span><output id="wipe-out"></output></div>
+        <div class="both"><button class="plain" id="wipe" type="button">Erase it</button><button class="plain" id="unwipe" type="button">Put it back</button></div>
+        <p>That's the phone hearing itself. Hold it out toward open space and tap Erase to see closer things. It also fades on its own as you move around.</p></div>
+      <div class="set"><div class="top"><span>Correction</span></div>
+        <div class="step"><button id="trim-less" type="button" aria-label="Subtract a little">−</button><output id="trim-out"></output><button id="trim-more" type="button" aria-label="Add a little">+</button></div>
+        <p>If it reads long or short against a tape measure, even it out here.</p></div>
+    </div>
+    <div class="both">
+      <button class="plain" id="report" type="button">Copy a report</button>
+      <button class="plain" id="reset" type="button">Reset settings</button>
+    </div>
+    <p style="margin-top:12px;max-width:62ch">Your sound never leaves this device and isn't kept. If readings look wrong, run it for a few seconds, copy a report and paste it to Claude. It holds echo levels and audio settings, not sound.</p>
+    <pre id="report-text" hidden></pre>
+  </div>
+</section>
+</main>
+
+<script src="engine.js"></script>
+<script>
+{
+const S = window.Sonar, $ = id => document.getElementById(id), FT = 0.3048;
+const HOME = 'https://claude.ai/artifact/Pbmb4zHbwC4bYeSa8qbJ61';   // this page's own link, for the Copy link button
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+const inApp = /; wv\)/.test(navigator.userAgent) || (/iPhone|iPad/.test(navigator.userAgent) && !/Safari\//.test(navigator.userAgent));
+
+/* ---------- Settings ---------- */
+const first = { mode: 'measure', band: 'chirp', range: 1, units: /^en-(US|LR)|^my/i.test(navigator.language || 'en-US') ? 'ft' : 'm',
+  temp: 21, loud: 80, side: 'auto', trim: 0, flip: false };
+const set = { ...first };
+const allowed = { mode: ['measure', 'motion'], band: ['chirp', 'quiet'], range: [0, 1, 2], units: ['ft', 'm'], side: ['auto', 'left', 'right', 'both'], flip: [true, false] };
+const limits = { temp: [-10, 45], loud: [10, 100], trim: [-0.1, 0.1] };
+function take(from) {
+  for (const k in first) {
+    const v = from?.[k];
+    if (allowed[k] ? allowed[k].includes(v) : typeof v === 'number' && v >= limits[k][0] && v <= limits[k][1]) set[k] = v;
+  }
+}
+const KEY = 'pocket-sonar';
+function keep() { try { localStorage.setItem(KEY, JSON.stringify(set)); } catch {} }
+window.claude?.hot?.snapshot?.(() => ({ ...set }));
+
+const SPANS = { ft: [5, 10, 20], m: [1.5, 3, 6] };
+const unit = () => set.units === 'ft' ? FT : 1;
+const span = () => SPANS[set.units][set.range] * unit();
+const period = () => set.range === 2 ? 16384 : 8192;      // farther range, slower pings, as on a real sounder
+
+/* ---------- Words and numbers ---------- */
+function parts(r) {
+  if (set.units === 'm') return [[r.toFixed(2), 'm']];
+  const h = Math.max(0, Math.round(r / FT * 24)), ft = Math.floor(h / 24), i = Math.floor(h % 24 / 2), half = h % 2 ? '½' : '';
+  const inch = [(i || !half ? i : '') + half, 'in'];
+  return ft ? [[ft, 'ft'], inch] : [inch];
+}
+function short(r) {
+  if (set.units === 'm') return r.toFixed(2) + ' m';
+  const n = Math.round(r / FT * 12), ft = Math.floor(n / 12);
+  return (ft ? ft + '′ ' : '') + n % 12 + '″';
+}
+function within(s) {
+  if (set.units === 'm') return Math.max(1, Math.ceil(s * 100)) + ' cm';
+  const h = Math.max(1, Math.ceil(s / FT * 24));
+  return h === 1 ? '½ in' : (h / 2 === Math.floor(h / 2) ? h / 2 : Math.floor(h / 2) + '½') + ' in';
+}
+const speed = v => set.units === 'm' ? Math.abs(v).toFixed(1) + ' m/s' : (Math.abs(v) / FT).toFixed(1) + ' ft/s';
+
+/* ---------- Chart: a depth sounder's paper roll ---------- */
+const COLS = 420, VIEW = 6.3, DEEP = [6, 47, 55];
+const RAMP = [[0, DEEP], [0.22, [9, 70, 78]], [0.48, [23, 132, 124]], [0.75, [122, 214, 176]], [1, [246, 255, 244]]];
+const LUT = new Uint8ClampedArray(256 * 4);
+for (let i = 0; i < 256; i++) {
+  const t = i / 255, k = RAMP.findIndex((s, j) => t <= RAMP[j + 1][0]), a = RAMP[k], b = RAMP[k + 1], f = (t - a[0]) / (b[0] - a[0]);
+  for (let c = 0; c < 3; c++) LUT[i * 4 + c] = a[1][c] + (b[1][c] - a[1][c]) * f;
+  LUT[i * 4 + 3] = 255;
+}
+const canvas = $('chart'), g = canvas.getContext('2d'), roll = document.createElement('canvas'), rg = roll.getContext('2d');
+const chart = { cols: [], top: null, cell: 0.00715, lead: 0.01 };   // cols: newest last, {v: Uint8Array, r: metres or NaN}
+function shade(out, e) {
+  // Echo strength to brightness: from just above the noise up to the loudest echo around.
+  const n = e.cells, v = new Uint8Array(n), hush = 20 * Math.log10(out.hush || 1e-6), from = Math.ceil(e.cellOf(0.35));
+  let top = -140;
+  for (let i = from; i < n; i++) if (e.amp[i] > 0) top = Math.max(top, 20 * Math.log10(e.amp[i]));
+  top = Math.max(top, hush + (out.motion ? 24 : 18));
+  chart.top = chart.top == null ? top : chart.top + (top - chart.top) * (top > chart.top ? 0.35 : 0.06);
+  for (let i = 0; i < n; i++) {
+    const db = 20 * Math.log10(e.amp[i] + 1e-9), lo = Math.max(hush + 20 * Math.log10(0.02 + i * e.cell) + 6, chart.top - 30);
+    const near = out.clean || out.motion ? 1 : Math.min(1, 0.3 + i * e.cell / 0.45);      // the phone's own ring, until learned
+    v[i] = 255 * near * Math.max(0, Math.min(1, (db - lo) / Math.max(8, chart.top - lo)));
+  }
+  return v;
+}
+function addColumn(v, r, e, id) {
+  chart.cell = e.cell;
+  chart.lead = e.gap / 2 + e.trim;
+  chart.cols.push({ v, r, id });
+  if (chart.cols.length > COLS) chart.cols.shift();
+  if (roll.height !== rows()) return repaint();
+  rg.globalCompositeOperation = 'copy';
+  rg.drawImage(roll, -1, 0);
+  rg.globalCompositeOperation = 'source-over';
+  strip(COLS - 1, v);
+}
+const rows = () => Math.max(8, Math.ceil(span() / chart.cell));
+let ink = null;
+function strip(x, v) {
+  const n = roll.height, fat = Math.round(n * 0.0035);      // trace weight follows the scale
+  if (!ink || ink.height !== n) ink = rg.createImageData(1, n);
+  for (let i = 0; i < n; i++) {
+    let m = 0;
+    for (let j = Math.max(0, i - fat), e = Math.min(v.length, i + fat + 1); j < e; j++) if (v[j] > m) m = v[j];
+    const k = m * 4;
+    ink.data[i * 4] = LUT[k]; ink.data[i * 4 + 1] = LUT[k + 1]; ink.data[i * 4 + 2] = LUT[k + 2]; ink.data[i * 4 + 3] = 255;
+  }
+  rg.putImageData(ink, x, 0);
+}
+function repaint() {
+  roll.width = COLS;
+  roll.height = rows();
+  rg.fillStyle = `rgb(${DEEP})`;
+  rg.fillRect(0, 0, COLS, roll.height);
+  const n = chart.cols.length;
+  for (let i = 0; i < n; i++) strip(COLS - n + i, chart.cols[i].v);
+}
+const SCALE = 34, SCOPE = 40, STEP = 4;
+function draw() {
+  const W = canvas.clientWidth, H = canvas.clientHeight, d = Math.min(2.5, devicePixelRatio || 1);
+  if (!W || !H) return;
+  if (canvas.width !== Math.round(W * d) || canvas.height !== Math.round(H * d)) { canvas.width = Math.round(W * d); canvas.height = Math.round(H * d); }
+  g.setTransform(d, 0, 0, d, 0, 0);
+  g.fillStyle = `rgb(${DEEP})`;
+  g.fillRect(0, 0, W, H);
+  const X = W - SCALE - SCOPE, full = span(), y = r => r / full * H;
+  if (roll.height !== rows()) repaint();
+  const see = Math.min(COLS, Math.ceil(X / STEP));
+  g.imageSmoothingEnabled = true;
+  g.imageSmoothingQuality = 'high';
+  g.save();
+  g.beginPath(); g.rect(0, 0, X, H); g.clip();
+  g.drawImage(roll, COLS - see, 0, see, roll.height, X - see * STEP, y(chart.lead), see * STEP, roll.height * chart.cell / full * H);
+  g.restore();
+
+  // Right now: the latest ping on its side.
+  const last = chart.cols.at(-1);
+  g.fillStyle = '#0a3c45';
+  g.fillRect(X, 0, SCOPE, H);
+  if (last) {
+    g.beginPath(); g.moveTo(X + SCOPE, 0);
+    for (let p = 0; p <= H; p += 1.5) {
+      const a = Math.floor((p / H * full - chart.lead) / chart.cell), b = Math.max(a + 1, Math.floor(((p + 1.5) / H * full - chart.lead) / chart.cell));
+      let m = 0; for (let i = Math.max(0, a); i < b && i < last.v.length; i++) m = Math.max(m, last.v[i]);
+      g.lineTo(X + SCOPE - m / 255 * (SCOPE - 4), p);
+    }
+    g.lineTo(X + SCOPE, H); g.closePath();
+    g.fillStyle = '#7ad6b0'; g.fill();
+  }
+
+  // Soundings, in the sloping figures nautical charts use for depths.
+  const u = unit(), total = full / u, step = [0.25, 0.5, 1, 2, 5].find(s => total / s <= 6.01) || 5;
+  g.font = 'italic 500 16px Saira, "Roboto Condensed", sans-serif';
+  g.textAlign = 'right'; g.textBaseline = 'middle';
+  const mark = chart.cols.at(-1)?.r;
+  for (let t = step; t < total + 1e-6; t += step) {
+    const py = Math.round(y(t * u)) + 0.5;
+    if (py < H - 2) { g.strokeStyle = '#ecfcf41f'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, py); g.lineTo(X + SCOPE, py); g.stroke(); }
+    if (mark > 0 && Math.abs(y(mark) - Math.min(H - 10, py)) < 15) continue;
+    g.fillStyle = '#ecfcf4';
+    g.fillText(Number.isInteger(t) ? t : t.toFixed(2).replace(/0$/, ''), W - 8, Math.min(H - 10, py));
+  }
+  g.fillStyle = '#a6d1c7';
+  g.fillText(set.units, W - 8, 12);
+
+  // The echo being read.
+  const pts = chart.cols.slice(-see);
+  const path = () => { g.beginPath(); let pen = false; pts.forEach((c, i) => { if (!(c.r > 0) || c.r > full) { pen = false; return; } if (i && pts[i - 1].id !== c.id) pen = false; const px = X - (pts.length - i - 0.5) * STEP, py = y(c.r); pen ? g.lineTo(px, py) : g.moveTo(px, py); pen = true; }); g.stroke(); };
+  g.lineJoin = g.lineCap = 'round';
+  g.strokeStyle = '#062f37b0'; g.lineWidth = 6; path();
+  g.strokeStyle = '#ff7d52'; g.lineWidth = 2.5; path();
+  const now = pts.at(-1)?.r;
+  if (now > 0 && now <= full) {
+    const py = y(now);
+    g.fillStyle = '#ff7d52';
+    g.fillRect(X, py - 1.25, SCOPE, 2.5);
+    g.beginPath(); g.moveTo(X + SCOPE, py); g.lineTo(X + SCOPE + 9, py - 7); g.lineTo(X + SCOPE + 9, py + 7); g.fill();
+    g.beginPath(); g.arc(X - 2, py, 5.5, 0, 7); g.fill();
+    g.strokeStyle = '#062f37'; g.lineWidth = 2; g.stroke();
+  }
+}
+const watch = new ResizeObserver(draw);
+watch.observe(canvas);
+document.fonts?.ready.then(draw);
+
+/* ---------- What the screen says ---------- */
+const num = $('num');
+let shownAt = null, lost = 0, deaf = 0, clipUntil = 0, pickClock = 0, spoke = 0, lastOut = null;
+function bigNumber(r, fresh) {
+  if (r == null) { num.textContent = '– –'; num.classList.add('old'); shownAt = null; return; }
+  const s = set.units === 'ft' ? FT / 24 : 0.01;
+  if (shownAt == null || Math.abs(r - shownAt) > 0.7 * s) shownAt = Math.round(r / s) * s;
+  const html = parts(shownAt).map(([n, u]) => `<span>${n}</span><small>${u}</small>`).join('');
+  if (num.innerHTML !== html) num.innerHTML = html;
+  num.classList.toggle('old', !fresh);
+}
+function text(id, t) { if ($(id).textContent !== t) $(id).textContent = t; }
+function tag(s, t) { $('tag').dataset.s = s; text('tag-text', t); }
+function note(t) { $('note').hidden = !t; $('note').textContent = t || ''; }
+
+function show(out, e, demo) {
+  lastOut = out;
+  const p = out.primary, now = performance.now();
+  if (out.skipped) return;
+  if (!demo) {
+    deaf = out.heard ? 0 : deaf + 1;
+    if (out.heard && !still.matches) $('tag').firstElementChild.animate?.([{ opacity: 1 }, { opacity: 0.25 }], 160);
+  }
+  const learning = out.motion && out.learning != null;
+  if (out.heard && !learning) addColumn(shade(out, e), p && p.miss < 3 ? p.show : NaN, e, p?.id);
+  else addColumn(new Uint8Array(0), NaN, e);
+
+  lost = p ? 0 : lost + 1;
+  if (p) bigNumber(p.show, p.miss < 3); else if (lost * e.dt > 1.5) bigNumber(null);
+
+  const pinned = e.tracker.pinned != null;
+  text('what', out.motion ? (p ? 'Something moving' : 'Watching the room') : !p ? 'Listening' : pinned ? 'The echo you picked' : demo ? 'A pretend wall' : 'Strongest echo');
+  let h;
+  if (deaf * e.dt > 1) h = "Can't hear the chirp. Turn media volume up and Bluetooth off.";
+  else if (now < clipUntil) h = 'Too loud for the mic, so it turned itself down.';
+  else if (out.phoneMoved || (learning && moved)) h = 'The phone moved. Learning the room again.';
+  else if (learning) h = 'Learning the room. Keep the phone still.';
+  else if (!p) h = out.motion ? 'Nothing moving.' : 'No clear echo. Aim at something hard and flat.';
+  else if (Math.abs(p.v) > 0.1) h = (p.v < 0 ? 'Getting closer, ' : 'Moving away, ') + speed(p.v);
+  else if (out.summed) h = 'Noisy here. Hold still while it averages.';
+  else if (out.motion) h = 'Hovering about there';
+  else h = (p.over > 12 ? 'Strong' : p.over > 5 ? 'Clear' : 'Faint') + ' echo, ' + (p.spread > 0.03 ? 'still settling' : 'steady within ' + within(2 * p.spread));
+  moved = learning && (moved || !!out.phoneMoved);
+  text('hint', h);
+
+  if (now - pickClock > 300) { pickClock = now; picks(out.tracks || [], p, e); }
+  if (!demo && p && !out.motion && now - spoke > 6000) { spoke = now; text('speak', parts(p.show).map(v => v.join(' ')).join(' ')); }
+  draw();
+}
+let moved = false;
+
+/* One button per echo, so the big number can be told which to follow. */
+let using = null;
+function picks(tracks, main, e) {
+  using = e;
+  const box = $('picks'), pinned = e.tracker.pinned;
+  const list = tracks.filter(t => t.id === pinned || t.id === main?.id || (t.hits * e.dt > 1 && t.r < span() && t.r > 0.2))
+    .sort((a, b) => (b.id === main?.id) - (a.id === main?.id) || b.db + b.over / 2 - a.db - a.over / 2).slice(0, 4).sort((a, b) => a.r - b.r);
+  const want = [{ id: 'auto' }, ...list];
+  const have = new Map([...box.children].map(b => [b.dataset.id, b]));
+  want.forEach((t, i) => {
+    let b = have.get(String(t.id));
+    if (!b) { b = document.createElement('button'); b.type = 'button'; b.dataset.id = t.id; }
+    have.delete(String(t.id));
+    const label = t.id === 'auto' ? 'Auto' : short(t.r);
+    if (b.textContent !== label) b.textContent = label;
+    b.setAttribute('aria-pressed', t.id === 'auto' ? pinned == null : t.id === pinned);
+    b.classList.toggle('main', t.id === main?.id);
+    if (box.children[i] !== b) box.insertBefore(b, box.children[i] || null);
+  });
+  have.forEach(b => b.remove());
+}
+$('picks').addEventListener('click', ev => {
+  const b = ev.target.closest('button');
+  if (!b || !using) return;
+  using.tracker.pinned = b.dataset.id === 'auto' ? null : +b.dataset.id;
+  pickClock = 0;
+  for (const k of $('picks').children) k.setAttribute('aria-pressed', k === b);
+});
+canvas.addEventListener('click', ev => {
+  if (!using) return;
+  const q = canvas.getBoundingClientRect(), f = (ev.clientY - q.top) / q.height, r = (set.flip ? 1 - f : f) * span();
+  const t = using.tracker.tracks.filter(t => t.sure && Math.abs(t.r - r) < 0.14 * span()).sort((a, b) => Math.abs(a.r - r) - Math.abs(b.r - r))[0];
+  using.tracker.pinned = t ? t.id : null;
+  pickClock = 0;
+});
+
+function makeEngine(fs) {
+  return new S.Engine({ fs, band: set.band, period: period(), tempC: set.temp, trim: set.trim, maxRange: span(), viewRange: VIEW, mode: set.mode });
+}
+function wipeScreen() { chart.cols = []; chart.top = null; repaint(); bigNumber(null); $('picks').textContent = ''; lost = 0; deaf = 0; moved = false; }
+
+/* ---------- Demo: the same engine, fed a made-up room ---------- */
+const demo = { on: false, timer: 0 };
+function demoRoom(k, e) {
+  const t = k * e.dt, s = span(), c = e.c, at = (r, g) => ({ t: 2 * r / c, g: g * 0.0045 / r });
+  const ring = [[0.03, 0.9], [0.06, -0.8], [0.1, 0.7], [0.15, -0.35], [0.2, 0.2]].map(([r, g]) => at(r, g));
+  if (set.mode === 'motion') {
+    const room = [at(0.62 * s, 1), at(0.38 * s, 0.4), at(0.85 * s, 0.7)];
+    const q = (t + 1) % 15, r = s * (0.52 + 0.33 * Math.cos(q * 0.62));
+    return [...ring, ...room, ...(k > 9 && q < 12.5 ? [at(r, 0.5), at(r + 0.07, 0.22)] : [])];
+  }
+  const R = s * (0.6 + 0.12 * Math.sin(t * 0.3 + 0.9) + 0.03 * Math.sin(t * 0.83) + 0.007 * Math.sin(t * 2.1));
+  const bed = Array.from({ length: 9 }, (_, j) => at(R + s * (0.05 + 0.045 * j + 0.012 * Math.sin(j * 9.1 + t * 0.8)), (j % 2 ? -0.42 : 0.42) * Math.exp(-j / 4)));
+  return [...ring, at(0.395 * s + 0.01 * Math.sin(t * 1.1), 0.3), at(R, 1), ...bed];
+}
+function startDemo() {
+  stopDemo();
+  const e = makeEngine(48000), f = new Float32Array(e.P);
+  Object.assign(demo, { on: true, e, f, k: 0, fill: Math.ceil((innerWidth || 400) / STEP) + 12, rest: 0 });
+  wipeScreen();
+  tag('demo', 'Demo');
+  const turn = () => {
+    if (!demo.on || demo.e !== e) return;
+    const t0 = performance.now();
+    do {
+      S.simulate(f, { fs: 48000, band: set.band, start: e.P * 0.04, noise: 0.00035, paths: [{ t: 0, g: 0.3 }, ...demoRoom(demo.k, e)] });
+      const out = e.process(f);
+      if (demo.k++ > 2) show(out, e, true);
+    } while (demo.k < demo.fill && performance.now() - t0 < 14);
+    if (demo.k < demo.fill) demo.timer = setTimeout(turn, 0);
+    else if (!still.matches && demo.k < demo.fill + 500) demo.timer = setTimeout(turn, e.dt * 1000);
+  };
+  turn();
+}
+function stopDemo() { demo.on = false; clearTimeout(demo.timer); }
+
+/* ---------- The real thing ---------- */
+let live = null, busy = false, perms = null, mustCopy = false;
+window.claude?.use?.('permissions').then(async p => {
+  perms = p;
+  if (await micState() === 'unavailable') offerLink();
+  else if (mustCopy && !inApp) { mustCopy = false; note(''); button(); }
+}).catch(() => {});
+async function micState() {
+  try { const s = await perms?.state?.('microphone'); return typeof s === 'string' ? s : s?.state ?? null; } catch { return null; }
+}
+function button() {
+  const b = $('go');
+  b.classList.toggle('on', !!live);
+  b.textContent = live ? 'Stop' : mustCopy ? 'Copy link' : 'Start sonar';
+}
+function offerLink() {
+  mustCopy = true;
+  note(inApp ? "The Claude app can't pass your mic to a page, so this is a pretend room. Copy the link and open it in Chrome or Safari for the real thing."
+    : "The mic isn't available in this view, so this is a pretend room. Copy the link and open it in its own tab in Chrome or Safari.");
+  button();
+}
+async function copyLink() {
+  const url = HOME || location.href;
+  try { await navigator.clipboard.writeText(url); $('go').textContent = 'Copied. Paste it in your browser'; setTimeout(button, 3500); }
+  catch {
+    $('note').hidden = false;
+    $('note').textContent = "Couldn't copy it for you. Press and hold the link: ";
+    const c = document.createElement('code'); c.textContent = url; $('note').append(c);
+  }
+}
+const TROUBLE = {
+  denied: "The mic is blocked for this page. Allow it in your browser's site settings, then tap Start sonar.",
+  again: 'Mic allowed. Tap Start sonar once more.',
+  none: 'No microphone found on this device.',
+  held: 'Another app is holding the mic. Close it, then tap Start sonar.',
+  old: "This browser can't open the mic here. Try the link in Chrome, Edge, Firefox or Safari.",
+  audio: "The sound system wouldn't start. Tap Start sonar again."
+};
+
+async function start() {
+  if (busy || live) return;
+  busy = true;
+  note('');
+  $('go').textContent = 'Asking for the mic…';
+  const raw = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+  let stream, ctx;
+  try {
+    try { localStorage.setItem(KEY + '-asked', Date.now()); } catch {}
+    if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error(), { name: 'old' });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { ...raw, channelCount: 1 } })
+      .catch(err => err.name === 'OverconstrainedError' ? navigator.mediaDevices.getUserMedia({ audio: raw }) : Promise.reject(err));
+    const track = stream.getAudioTracks()[0];
+    if (track.getSettings?.().echoCancellation) await track.applyConstraints(raw).catch(() => {});
+    ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+    if (ctx.state !== 'running') await Promise.race([ctx.resume(), new Promise(r => setTimeout(r, 1500))]);
+    if (ctx.state !== 'running') throw Object.assign(new Error(), { name: 'audio' });
+    await wire(ctx, stream, track);
+    try { localStorage.removeItem(KEY + '-asked'); } catch {}
+  } catch (err) {
+    stream?.getTracks().forEach(t => t.stop());
+    ctx?.close().catch(() => {});
+    live = null;
+    const state = await micState();
+    if (state === 'unavailable' || (inApp && !state)) offerLink();
+    else {
+      // Allowing the mic on claude.ai reloads this page, so give that a moment before calling it a refusal.
+      if (err.name === 'NotAllowedError') await new Promise(r => setTimeout(r, 1200));
+      const why = { NotFoundError: 'none', NotReadableError: 'held', AbortError: 'held', NotAllowedError: await micState() === 'granted' ? 'again' : 'denied', SecurityError: 'denied', old: 'old', audio: 'audio' }[err.name];
+      note(why ? TROUBLE[why] : 'Something went wrong starting the sonar: ' + (err.message || err.name));
+    }
+  }
+  busy = false;
+  button();
+}
+
+async function wire(ctx, stream, track) {
+  const l = { ctx, stream, track, heard: 0, pings: 0, skips: 0, clips: 0, ms: 0, lag: 0, back: 1, sides: null };
+  l.loud = ctx.createGain();
+  l.loud.gain.value = set.loud / 100;
+  l.left = ctx.createGain(); l.right = ctx.createGain();
+  const out = ctx.createChannelMerger(2);
+  l.loud.connect(l.left).connect(out, 0, 0);
+  l.loud.connect(l.right).connect(out, 0, 1);
+  out.connect(ctx.destination);
+  const src = ctx.createMediaStreamSource(stream), mute = ctx.createGain();
+  mute.gain.value = 0;
+  mute.connect(ctx.destination);
+  const heard = (x, lag) => {
+    if (live !== l) return;
+    l.lag = Math.max(l.lag * 0.98, lag);
+    l.framer.push(x, r => result(l, r), lag > 0.7);
+  };
+  try {
+    await ctx.audioWorklet.addModule('mic-tap.js');
+    l.tap = new AudioWorkletNode(ctx, 'mic-tap', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
+    l.tap.port.onmessage = ev => heard(ev.data.x, ctx.currentTime - ev.data.t);
+    l.via = 'worklet';
+  } catch {
+    l.tap = ctx.createScriptProcessor(2048, 1, 1);
+    l.tap.onaudioprocess = ev => heard(ev.inputBuffer.getChannelData(0), 0);
+    l.via = 'script processor';
+  }
+  src.connect(l.tap).connect(mute);
+  l.src = src;
+  track.addEventListener('ended', () => live === l && stop('The mic was taken away. Tap Start sonar to try again.'));
+  ctx.addEventListener('statechange', () => live === l && ctx.state !== 'running' && ctx.state !== 'closed' && stop('Another sound interrupted it. Tap Start sonar to go on.'));
+  stopDemo();
+  live = l;
+  wipeScreen();
+  retune(l);
+  tag('live', 'Live');
+  text('hint', 'Finding the speaker nearest the mic.');
+  text('what', 'Warming up');
+  try { l.awake = await navigator.wakeLock?.request('screen'); } catch {}
+}
+
+/* New engine, new chirp. Needed whenever the sound or the ping rate changes. */
+function retune(l) {
+  const ring = l.engine?.ring;
+  l.engine = makeEngine(l.ctx.sampleRate);
+  if (ring && l.ringFor === set.band + l.sides) l.engine.ring = ring;
+  l.framer = new S.Framer(l.engine);
+  const b = l.ctx.createBuffer(1, l.engine.P, l.ctx.sampleRate);
+  b.copyToChannel(l.engine.tx, 0);
+  const node = l.ctx.createBufferSource();
+  node.buffer = b; node.loop = true;
+  node.connect(l.loud);
+  node.start();
+  try { l.node?.stop(); } catch {}
+  l.node = node;
+  if (set.side === 'auto' && !l.sides) findSpeaker(l); else useSide(l, set.side === 'auto' ? l.sides : set.side);
+}
+function useSide(l, side) {
+  const t = l.ctx.currentTime;
+  l.left.gain.setTargetAtTime(side === 'right' ? 0 : 1, t, 0.004);
+  l.right.gain.setTargetAtTime(side === 'left' ? 0 : 1, t, 0.004);
+  l.using = side;
+  text('side-out', set.side === 'auto' && l.sides ? 'Using ' + side : '');
+}
+/* Play left, then right, and compare how loud the chirp arrives. */
+function findSpeaker(l) {
+  const wait = Math.ceil(0.42 / l.engine.dt), got = { left: [], right: [] };
+  let side = 'left', n = 0;
+  useSide(l, side);
+  l.framer.tap = block => {
+    if (++n > wait) got[side].push(l.engine.listen(block));
+    if (got[side].length < 2) return;
+    if (side === 'left') { side = 'right'; n = 0; useSide(l, side); return; }
+    const best = s => got[s].reduce((a, b) => b.amp > a.amp ? b : a), L = best('left'), R = best('right');
+    l.trial = { left: +L.amp.toPrecision(3), right: +R.amp.toPrecision(3), clear: +Math.max(L.ratio, R.ratio).toFixed(0) };
+    l.framer.tap = null;
+    if (Math.max(L.ratio, R.ratio) < 8) { l.sides = null; useSide(l, 'both'); return; }   // nothing heard yet: try again once it is
+    l.sides = L.amp > 1.5 * R.amp ? 'left' : R.amp > 1.5 * L.amp ? 'right' : 'both';
+    l.ringFor = set.band + l.sides;
+    useSide(l, l.sides);
+  };
+}
+function result(l, out) {
+  l.pings++;
+  if (out.heard) l.heard++;
+  if (out.skipped) l.skips++;
+  if (out.heard && !l.sides && set.side === 'auto') return findSpeaker(l);
+  if (out.direct) {
+    l.faint = l.near && out.direct < 0.4 * l.near ? (l.faint || 0) + 1 : 0;
+    if (!l.faint) l.near = l.near ? l.near + (out.direct - l.near) * 0.1 : out.direct;
+    if (l.faint > 6) { l.faint = 0; l.near = 0; if (set.side === 'auto') return findSpeaker(l); }
+  }
+  if (out.clip && out.heard) {
+    if (++l.clips % 3 === 0 && l.back > 0.15) {
+      l.back *= 0.7;
+      l.loud.gain.setTargetAtTime(set.loud / 100 * l.back, l.ctx.currentTime, 0.02);
+      clipUntil = performance.now() + 4000;
+    }
+  }
+  const t0 = performance.now();
+  show(out, l.engine, false);
+  l.ms += (performance.now() - t0 - l.ms) * 0.1;
+  const r = l.engine.ring;
+  text('wipe-out', l.engine.calWant > 0 ? 'Erasing…' : r && r.n >= 14 ? 'Erased' : '');
+}
+function stop(why) {
+  const l = live;
+  if (!l) return;
+  live = null;
+  try { l.node.stop(); } catch {}
+  l.stream.getTracks().forEach(t => t.stop());
+  l.ctx.close().catch(() => {});
+  l.awake?.release?.().catch?.(() => {});
+  ended = l;
+  tag('off', 'Stopped');
+  note(why || '');
+  button();
+}
+let ended = null;
+
+$('go').addEventListener('click', () => live ? stop() : mustCopy ? copyLink() : start());
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (live) stop('Stopped when you left the page, so the mic is off. Tap Start sonar to go on.'); else if (demo.on) clearTimeout(demo.timer); }
+  else if (!live && demo.on) startDemo();
+});
+
+/* ---------- Controls ---------- */
+function paint() {
+  for (const k of ['mode', 'band', 'units', 'side']) $(`${k}-${set[k]}`).checked = true;
+  $('range-' + set.range).checked = true;
+  SPANS[set.units].forEach((v, i) => $('range-' + i).nextElementSibling.textContent = `${v} ${set.units}`);
+  $('rig').classList.toggle('flip', set.flip);
+  $('flip').setAttribute('aria-pressed', set.flip);
+  $('loud').value = set.loud; text('loud-out', set.loud + '%');
+  $('temp').value = set.temp;
+  text('temp-out', set.units === 'ft' ? Math.round(set.temp * 1.8 + 32) + ' °F' : set.temp + ' °C');
+  const c = S.soundSpeed(set.temp);
+  text('temp-note', `Sound covers ${set.units === 'ft' ? Math.round(c / FT).toLocaleString('en-US') + ' ft' : Math.round(c) + ' m'} a second at this temperature. Off by 10 °F, and readings drift by about 1%.`);
+  text('trim-out', (set.trim > 0 ? '+' : set.trim < 0 ? '−' : '') + (set.units === 'ft' ? (Math.abs(set.trim) / FT * 12).toFixed(2).replace(/\.?0+$/, '') + ' in' : Math.round(Math.abs(set.trim) * 1000) / 10 + ' cm'));
+  button();
+}
+function changed(k) {
+  keep(); paint();
+  const e = live?.engine;
+  if (live) {
+    if (k === 'loud') { live.back = 1; live.loud.gain.setTargetAtTime(set.loud / 100, live.ctx.currentTime, 0.02); }
+    if (k === 'temp') e.setTemp(set.temp);
+    if (k === 'trim') e.trim = set.trim;
+    if (k === 'mode') { e.setMode(set.mode); wipeScreen(); }
+    if (k === 'band') { live.sides = null; wipeScreen(); retune(live); }
+    if (k === 'side') { live.sides = null; if (set.side === 'auto') findSpeaker(live); else useSide(live, set.side); e.clearCalibration(); }
+    if (k === 'range' || k === 'units') { if (e.P !== period()) { retune(live); } else e.setMaxRange(span()); shownAt = null; }
+    draw();
+  } else if (['mode', 'band', 'range', 'units'].includes(k) && (demo.on || !ended)) startDemo();
+  else { shownAt = null; draw(); }
+}
+for (const k of ['mode', 'band', 'units', 'side', 'range']) $(k).addEventListener('change', ev => { set[k] = k === 'range' ? +ev.target.value : ev.target.value; changed(k); });
+for (const k of ['loud', 'temp']) $(k).addEventListener('input', ev => { set[k] = +ev.target.value; changed(k); });
+$('flip').addEventListener('click', () => { set.flip = !set.flip; changed('flip'); });
+const nudge = d => { const s = set.units === 'ft' ? FT / 48 : 0.005; set.trim = Math.max(-0.1, Math.min(0.1, Math.round(set.trim / s + d) * s)); changed('trim'); };
+$('trim-less').addEventListener('click', () => nudge(-1));
+$('trim-more').addEventListener('click', () => nudge(1));
+$('wipe').addEventListener('click', () => { if (live) { live.engine.startCalibration(); text('wipe-out', 'Erasing…'); } else text('wipe-out', 'Start the sonar first'); });
+$('unwipe').addEventListener('click', () => { live?.engine.clearCalibration(); text('wipe-out', ''); });
+$('reset').addEventListener('click', () => { Object.assign(set, first); for (const k of ['loud', 'temp', 'trim', 'side', 'mode', 'band', 'range']) changed(k); });
+
+/* A report worth pasting: levels and settings, no sound. */
+$('report').addEventListener('click', async () => {
+  const l = live || ended, box = $('report-text');
+  let t = 'Pocket sonar report\n' + navigator.userAgent + '\n' + JSON.stringify(set);
+  if (!l) t += '\nNot started yet, so there is nothing measured to report.';
+  else {
+    const e = l.engine, o = lastOut || {}, q = l.track.getSettings?.() || {}, db = v => Math.round(20 * Math.log10(v + 1e-9)), bins = [];
+    for (let r = 0.05; r < Math.min(VIEW, 4); r += 0.05) { let m = 0; for (let i = Math.floor(e.cellOf(r)); i < e.cellOf(r + 0.05) && i < e.cells; i++) m = Math.max(m, e.amp[i]); bins.push(db(m)); }
+    t += `\naudio ${l.ctx.sampleRate} Hz via ${l.via}, mic ${q.sampleRate || '?'} Hz, echo cancel ${q.echoCancellation}, noise suppress ${q.noiseSuppression}, auto gain ${q.autoGainControl}`
+      + `\npings ${l.pings}, heard ${l.heard}, skipped ${l.skips}, clipped ${l.clips}, turned down to ${l.back.toFixed(2)}, ${l.ms.toFixed(1)} ms to draw, lag ${l.lag.toFixed(2)} s`
+      + `\nspeaker ${l.using}, trial ${JSON.stringify(l.trial || null)}, direct ${db(o.direct || 0)} dB, clear by ${Math.round(o.ratio || 0)}x, noise ${db(o.hush || 0)} dB, ring learned ${e.ring?.n || 0}`
+      + `\nechoes ${(o.tracks || []).map(k => `${k.r.toFixed(3)}m ${k.db.toFixed(0)}dB +${k.over.toFixed(0)}`).join(', ') || 'none'}`
+      + `\nlevels every 5 cm from 5 cm: ${bins.join(' ')}`;
+  }
+  box.textContent = t; box.hidden = false;
+  try { await navigator.clipboard.writeText(t); $('report').textContent = 'Copied'; } catch { $('report').textContent = 'Press and hold to copy it'; }
+  setTimeout(() => $('report').textContent = 'Copy a report', 2500);
+});
+
+/* ---------- Begin ---------- */
+function boot(kept) {
+  let saved = null, asked = 0;
+  try { saved = JSON.parse(localStorage.getItem(KEY)); asked = +localStorage.getItem(KEY + '-asked') || 0; localStorage.removeItem(KEY + '-asked'); } catch {}
+  take(kept); take(saved);
+  paint();
+  startDemo();
+  if (inApp) offerLink();
+  else if (Date.now() - asked < 60000) note(TROUBLE.again);
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
