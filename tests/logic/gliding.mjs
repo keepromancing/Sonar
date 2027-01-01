@@ -1,10 +1,9 @@
 // A wall that really glides. Movement shifts the pitch of an echo, as with a passing siren, and a
 // long chirp takes that shift for distance. How far off is the reading while something moves?
-import { S, rng } from '../support/rig.mjs';
+import { S, SPEED_OF_SOUND as c, rng } from '../support/rig.mjs';
 import { check } from '../support/check.mjs';
 
 const FS = 48000, PERIOD = 8192, SPEED = 1; // metres per second, a slow walk
-const c = S.soundSpeed(20);
 
 // At most this many centimetres. In Quiet it's a known weak spot, and shouldn't get worse.
 for (const [band, most] of [['chirp', 3], ['quiet', 26]]) {

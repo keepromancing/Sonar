@@ -1,8 +1,7 @@
 // Motion mode: empty rooms should stay quiet, and people should show up where they are.
-import { S, stream, blob, run, scene } from '../support/rig.mjs';
+import { SPEED_OF_SOUND as c, stream, blob, run, scene } from '../support/rig.mjs';
 import { check } from '../support/check.mjs';
 
-const c = S.soundSpeed(20);
 const dt = 8192 / 48000; // seconds between pings
 const still = (seed) => {
   const { at } = scene(seed, { tremor: 0 });

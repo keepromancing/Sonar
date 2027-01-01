@@ -3,12 +3,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { S, stream, wall, blob } from '../support/rig.mjs';
+import { stream, wall, blob } from '../support/rig.mjs';
 import { open, feet } from '../support/open.mjs';
 import { check } from '../support/check.mjs';
 
 const RATE = 44100, PERIOD = 8192, PINGS = 90, WALL = 1.72;
-const c = S.soundSpeed(21);
+const c = 343.8; // metres a second at 21 °C, which is what the page starts with
 const sound = stream({
   fs: RATE, P: PERIOD, pings: PINGS, offset: 2000.3, noise: 0.0015, seed: 14,
   pathsAt: () => [wall(WALL, c), blob(0.45, c, 0.2), wall(1.1, c, 0.2), wall(2.5, c, 0.2)],

@@ -77,8 +77,10 @@ await part('a close call', {}, async ({ see }, page) => {
   await see('picked the farther one', { what: 'The echo you picked', reading: 2.2, hint: /^Strong echo/ });
   await page.click('#go');
   await page.evaluate(() => document.getElementById('report').click());
-  const said = (await page.textContent('#report-text')).match(/newest last: (.*)/)[1].split(' ');
-  check(`the report has the last ${said.length} readings, ending in ${said.at(-1)}`, said.length > 10 && said.length <= 40 && /^2\.(19|20|21)$/.test(said.at(-1)), 'up to 40, ending in 2.20');
+  const report = await page.textContent('#report-text');
+  const said = report.match(/newest last: (.*)/)[1].split(' '), last = said.filter((v) => v !== 'x').at(-1); // x: skipped
+  check(`the report has the last ${said.length} readings, ending in ${last}`, said.length > 10 && said.length <= 40 && /^2\.(19|20|21)$/.test(last), 'up to 40, ending in 2.20');
+  check(`and echoes: ${report.match(/echoes (.*)/)[1].slice(0, 40)}...`, /echoes .*2\.[12]\d\dm/.test(report), 'one at 2.2 m among them');
 });
 
 await part('no audio worklet', {

@@ -1,8 +1,7 @@
 // Hard conditions, one at a time. Each line says what's true and what the engine made of it.
-import { S, stream, wall, blob, run, scene } from '../support/rig.mjs';
+import { SPEED_OF_SOUND as c, stream, wall, blob, run, scene } from '../support/rig.mjs';
 import { check } from '../support/check.mjs';
 
-const c = S.soundSpeed(20);
 const m = (v) => (Number.isFinite(v) ? v.toFixed(3) : 'none');
 const near = (v, wanted, slack) => Math.abs(v - wanted) < slack; // never true for nothing at all
 const fixed = (seed, r) => scene(seed, { near: r, far: r + 0.0001 });
