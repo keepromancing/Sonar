@@ -71,6 +71,7 @@ And in `app/index.html`:
 | --- | --- |
 | `start()`, `wire()`, `stop()` | The mic and the sound, on and off. `TROUBLE` has the words for what can go wrong |
 | `retune()` | A new engine and a new chirp, whenever the sound or the ping rate changes |
+| `lineUp()` | Gives Quiet the starting point that Chirp found. Needs all chirps of a run to start on one beat, which `retune()` sees to |
 | `findSpeaker()` | Plays left, then right, and keeps the speaker that's nearest the mic |
 | `result()`, `show()` | What happens with every ping, and everything the screen says about it |
 | `shade()`, `draw()` | Echo strength to brightness, and the chart |

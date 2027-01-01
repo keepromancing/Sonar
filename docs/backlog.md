@@ -20,7 +20,7 @@ What a real phone has shown so far is in [Heard by a real phone](reference.md#he
 3. **Which speaker it picks.** On one phone it's clearly the right one. Is that the one beside the charging port? Turning the phone can swap left and right, and the page should notice and look again.
 4. **Quiet on other phones.** One Android phone hears it well. On iPhones, Safari [may filter it out](https://bugs.webkit.org/show_bug.cgi?id=192932) altogether.
 5. **The smear near zero.** Whether it goes away after some moving around.
-6. **Where it starts timing.** In one report the number stepped by 4 cm at the same moment as the sound skipped. Maybe the phone moved. Or the loudest spike, which it takes for the direct path, isn't always the same one. The report now has what's right around that spike.
+6. **Whether Quiet agrees with Chirp now.** Hold still, switch from one to the other, and copy a report. It marks the switch, and says by how much Quiet was lined up.
 7. **Motion with real people.** Somebody walking in, and somebody sitting still.
 8. **A phone with Bluetooth, a case, or a call coming in.**
 

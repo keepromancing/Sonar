@@ -89,6 +89,27 @@ await part('a close call, a bang, and the report', {}, async ({ see }, page) => 
   check(`and still has echoes: ${report.match(/echoes (.*)/)[1].slice(0, 40)}...`, /echoes .*2\.[12]\d\dm/.test(report), 'one at 2.2 m among them');
 });
 
+await part('quiet lines up with chirp', {}, async ({ see }, page) => {
+  const choose = (id) => page.check(`#${id}`, { force: true });
+  // Three things close to the speaker. Chirp sees past them, and Quiet reads 4 cm short because of them.
+  const start = async () => {
+    await page.click('#go');
+    await see('started', { state: 'Live' }, { hold: 0 });
+    await page.evaluate(() => { for (const [metres, loud] of [[0.073, -0.46], [0.105, 0.79], [0.07, 0.67]]) window.__room.near(metres, loud); });
+  };
+  await choose('units-m');
+  await choose('band-quiet');
+  await start();
+  await see('quiet alone is off, wall at 1.50 m', { reading: 1.46 });
+  await choose('band-chirp');
+  await see('chirp', { reading: 1.5 });
+  await choose('band-quiet');
+  await see('quiet after chirp', { reading: 1.5 }, { slack: 0.02 });
+  await page.reload();
+  await start();
+  await see('quiet in a later run, without chirp', { reading: 1.5 }, { slack: 0.02 });
+});
+
 await part('no audio worklet', {
   before: "AudioWorklet.prototype.addModule = () => Promise.reject(new Error('blocked'))", fine: /ScriptProcessorNode is deprecated/,
 }, async ({ see }, page) => {

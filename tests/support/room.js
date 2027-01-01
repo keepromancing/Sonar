@@ -4,6 +4,7 @@
 // window.__room is the handle for tests:
 //   wall.to(metres, seconds)   slide the wall there
 //   put(metres, loudness)      add something, and get the same handle for it
+//   near(metres, loudness)     something right at the speaker, that far around for the sound
 //   volume, vol                how loud the speaker is: before the start, and while it runs
 //   hiss                       how loud the noise is. Turn it up for a bang
 //   refuse                     the name of the error that asking for the mic should give
@@ -69,6 +70,8 @@
     path(room.L, 0.15, DIRECT * 0.13);
     // The phone's own ring
     for (const [metres, g] of [[0.05, -0.18], [0.09, 0.12], [0.14, -0.07], [0.2, 0.05]]) path(room.R, metres, DIRECT * g);
+
+    room.near = (metres, g) => { path(room.R, metres, DIRECT * g); };
 
     const trip = (metres) => Math.sqrt(4 * metres * metres + room.gap ** 2);
     room.put = (metres, loudness) => {

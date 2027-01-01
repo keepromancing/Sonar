@@ -209,7 +209,7 @@ button{cursor:pointer;touch-action:manipulation}
         <p>That's the phone hearing itself. Hold it out toward open space and tap Erase to see closer things. It also fades on its own as you move around.</p></div>
       <div class="set"><div class="top"><span>Correction</span></div>
         <div class="step"><button id="trim-less" type="button" aria-label="Subtract a little">−</button><output id="trim-out"></output><button id="trim-more" type="button" aria-label="Add a little">+</button></div>
-        <p>If it reads long or short against a tape measure, even it out here.</p></div>
+        <p>If it reads long or short against a tape measure, even it out here. Quiet lines itself up with Chirp when you switch between them while it's running.</p></div>
     </div>
     <div class="both">
       <button class="plain" id="report" type="button">Copy a report</button>
@@ -242,6 +242,7 @@ function take(from) {
   }
 }
 const KEY = 'pocket-sonar';
+let quietOff = 0;      // seconds: how much later Quiet hears the direct path than Chirp does. See lineUp()
 function keep() { try { localStorage.setItem(KEY, JSON.stringify(set)); } catch {} }
 window.claude?.hot?.snapshot?.(() => ({ ...set }));
 
@@ -482,8 +483,9 @@ canvas.addEventListener('click', ev => {
   pickClock = 0;
 });
 
+const trim = () => set.trim + (set.band === 'quiet' ? quietOff * S.soundSpeed(set.temp) / 2 : 0);
 function makeEngine(fs) {
-  return new S.Engine({ fs, band: set.band, period: period(), tempC: set.temp, trim: set.trim, maxRange: span(), viewRange: VIEW, mode: set.mode });
+  return new S.Engine({ fs, band: set.band, period: period(), tempC: set.temp, trim: trim(), maxRange: span(), viewRange: VIEW, mode: set.mode });
 }
 function wipeScreen() { chart.cols = []; chart.top = null; repaint(); bigNumber(null); $('picks').textContent = ''; lost = 0; deaf = 0; moved = false; }
 
@@ -598,7 +600,7 @@ async function start() {
 }
 
 async function wire(ctx, stream, track) {
-  const l = { ctx, stream, track, heard: 0, pings: 0, skips: 0, clips: 0, ms: 0, lag: 0, back: 1, sides: null, said: [] };
+  const l = { ctx, stream, track, heard: 0, pings: 0, skips: 0, clips: 0, ms: 0, lag: 0, back: 1, sides: null, said: [], count: 0, arrives: {} };
   l.loud = ctx.createGain();
   l.loud.gain.value = set.loud / 100;
   l.left = ctx.createGain(); l.right = ctx.createGain();
@@ -612,6 +614,7 @@ async function wire(ctx, stream, track) {
   const heard = (x, lag) => {
     if (live !== l) return;
     l.lag = Math.max(l.lag * 0.98, lag);
+    l.count += x.length;
     l.framer.push(x, r => result(l, r), lag > 0.7);
   };
   try {
@@ -638,9 +641,15 @@ async function wire(ctx, stream, track) {
   try { l.awake = await navigator.wakeLock?.request('screen'); } catch {}
 }
 
-/* New engine, new chirp. Needed whenever the sound or the ping rate changes. */
+/* New engine, new chirp. Needed whenever the sound or the ping rate changes. All
+   chirps of a run start on one beat, whatever they sound like, so the direct path
+   has to arrive at the same point of it every time. */
+const BEAT = 16384;      // samples. The longest time between pings, and a multiple of the others
 function retune(l) {
-  const ring = l.engine?.ring;
+  const ring = l.engine?.ring, fs = l.ctx.sampleRate, soon = Math.ceil(l.ctx.currentTime * fs) + 1024;
+  l.beat ??= soon;
+  l.base = l.count;
+  l.said.push(`[${set.band},${SPANS[set.units][set.range]}${set.units}]`);
   l.engine = makeEngine(l.ctx.sampleRate);
   if (ring && l.ringFor === set.band + l.sides) l.engine.ring = ring;
   l.framer = new S.Framer(l.engine);
@@ -649,7 +658,7 @@ function retune(l) {
   const node = l.ctx.createBufferSource();
   node.buffer = b; node.loop = true;
   node.connect(l.loud);
-  node.start();
+  node.start((l.beat + Math.ceil((soon - l.beat) / BEAT) * BEAT - 0.001) / fs);   // a hair early, or rounding may cost a sample
   try { l.node?.stop(); } catch {}
   l.node = node;
   if (set.side === 'auto' && !l.sides) findSpeaker(l); else useSide(l, set.side === 'auto' ? l.sides : set.side);
@@ -679,6 +688,25 @@ function findSpeaker(l) {
     useSide(l, l.sides);
   };
 }
+/* Quiet hears the direct path as a blur: whatever is close to the speaker pulls at
+   it, and then every reading is an inch or two off. Chirp is three times sharper.
+   So once both have played in a run, Quiet takes its starting point from Chirp,
+   and later runs remember by how much. */
+function lineUp(l) {
+  const fs = l.ctx.sampleRate, wrap = d => d - Math.round(d / 8192) * 8192, at = l.base + l.framer.at + l.engine.tau;
+  let s = l.arrives[set.band];
+  // A jump means that the sound skipped, or that another speaker plays. Then it starts over.
+  if (!s || s.side !== l.using || Math.abs(wrap(at - s.at)) > 30) s = l.arrives[set.band] = { at, side: l.using, n: 0 };
+  s.at += wrap(at - s.at) / Math.min(++s.n, 20);
+  const c = l.arrives.chirp, q = l.arrives.quiet;
+  if (!(c?.n > 3 && q?.n > 3) || c.side !== q.side) return;
+  const off = wrap(q.at - c.at) / fs;
+  if (Math.abs(off) > OFF_MOST || Math.abs(off - quietOff) < 2e-6) return;      // more than near things can do: the sound skipped in between. Or nothing new
+  quietOff = off;
+  l.engine.trim = trim();
+  try { localStorage.setItem(KEY + '-quiet', off); } catch {}
+}
+const OFF_MOST = 0.0006;      // seconds: 4 inches of distance
 function result(l, out) {
   l.pings++;
   if (out.heard) l.heard++;
@@ -688,6 +716,7 @@ function result(l, out) {
     l.faint = l.near && out.direct < 0.4 * l.near ? (l.faint || 0) + 1 : 0;
     if (!l.faint) l.near = l.near ? l.near + (out.direct - l.near) * 0.1 : out.direct;
     if (l.faint > 6) { l.faint = 0; l.near = 0; if (set.side === 'auto') return findSpeaker(l); }
+    lineUp(l);
   }
   if (out.clip && out.heard) {
     if (++l.clips % 3 === 0 && l.back > 0.15) {
@@ -746,7 +775,7 @@ function changed(k) {
   if (live) {
     if (k === 'loud') { live.back = 1; live.loud.gain.setTargetAtTime(set.loud / 100, live.ctx.currentTime, 0.02); }
     if (k === 'temp') e.setTemp(set.temp);
-    if (k === 'trim') e.trim = set.trim;
+    if (k === 'trim' || k === 'temp') e.trim = trim();
     if (k === 'mode') { e.setMode(set.mode); wipeScreen(); }
     if (k === 'band') { live.sides = null; wipeScreen(); retune(live); }
     if (k === 'side') { live.sides = null; if (set.side === 'auto') findSpeaker(live); else useSide(live, set.side); e.clearCalibration(); }
@@ -763,7 +792,7 @@ $('trim-less').addEventListener('click', () => nudge(-1));
 $('trim-more').addEventListener('click', () => nudge(1));
 $('wipe').addEventListener('click', () => { if (live) { live.engine.startCalibration(); text('wipe-out', 'Erasing…'); } else text('wipe-out', 'Start the sonar first'); });
 $('unwipe').addEventListener('click', () => { live?.engine.clearCalibration(); text('wipe-out', ''); });
-$('reset').addEventListener('click', () => { Object.assign(set, first); for (const k of ['loud', 'temp', 'trim', 'side', 'mode', 'band', 'range']) changed(k); });
+$('reset').addEventListener('click', () => { Object.assign(set, first); quietOff = 0; try { localStorage.removeItem(KEY + '-quiet'); } catch {} for (const k of ['loud', 'temp', 'trim', 'side', 'mode', 'band', 'range']) changed(k); });
 
 /* A report worth pasting: levels and settings, no sound. */
 $('report').addEventListener('click', async () => {
@@ -777,6 +806,7 @@ $('report').addEventListener('click', async () => {
       + `\npings ${l.pings}, heard ${l.heard}, skipped ${l.skips}, clipped ${l.clips}, turned down to ${l.back.toFixed(2)}, ${l.ms.toFixed(1)} ms to draw, lag ${l.lag.toFixed(2)} s`
       + `\nspeaker ${l.using}, trial ${JSON.stringify(l.trial || null)}, direct ${db(o.direct || 0)} dB, clear by ${Math.round(o.ratio || 0)}x, noise ${db(o.hush || 0)} dB, ring learned ${e.ring?.n || 0}`
       + `\nechoes ${(o.tracks || []).map(k => `${k.r.toFixed(3)}m ${k.db.toFixed(0)}dB +${k.over.toFixed(0)}`).join(', ') || 'none'}`
+      + `\nquiet lined up with chirp by ${quietOff ? (quietOff * e.c * 50).toFixed(1) + ' cm' : 'nothing yet'}`
       + `\nbig number, newest last: ${l.said.join(' ')}`
       + `\nlevels every 5 cm from 5 cm: ${levels(i => e.amp[i])}`
       + (set.mode === 'measure' ? `\nthe same, averaged: ${levels(i => Math.sqrt(e.mean[i]))}` : '')
@@ -792,6 +822,7 @@ function boot(kept) {
   let saved = null, asked = 0;
   try { saved = JSON.parse(localStorage.getItem(KEY)); asked = +localStorage.getItem(KEY + '-asked') || 0; localStorage.removeItem(KEY + '-asked'); } catch {}
   take(kept); take(saved);
+  try { const off = +localStorage.getItem(KEY + '-quiet'); if (Math.abs(off) <= OFF_MOST) quietOff = off; } catch {}
   paint();
   startDemo();
   if (inApp) offerLink();
