@@ -5,6 +5,7 @@ import '../../app/engine.js';
 
 export const S = globalThis.Sonar;
 export const GAP = 0.02; // metres between the pretend speaker and the pretend mic
+export const SPEED_OF_SOUND = 343.21; // metres a second at 20 °C. Not taken from the engine, so that a mistake there shows
 
 // Random numbers that come out the same on every run.
 export function rng(seed) {
@@ -113,7 +114,7 @@ export const blob = (r, c, k = 0.35) => {
 // A room with one wall to measure, plus ordinary clutter: whoever holds the phone, the floor,
 // the ceiling, a side wall and furniture. Everything trembles a little, as in a hand.
 export function scene(seed, { tremor = 0.0015, near = 0.3, far = 5.5 } = {}) {
-  const c = S.soundSpeed(20);
+  const c = SPEED_OF_SOUND;
   const r = rng(seed * 31 + 7);
   const R = near + (far - near) * r();
   const body = 0.32 + 0.2 * r();

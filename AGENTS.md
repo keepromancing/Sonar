@@ -19,6 +19,7 @@ This repo is public. Keep names, addresses, devices and anything else about the 
 python3 -m http.server 8206 --directory app   run it, then open http://localhost:8206
 npm install                                    once, for the tests
 npx playwright install chromium                once, or put the path of a Chromium you have in CHROME
+npm test                                       everything, as GitHub runs it on every pull request: about five minutes
 npm run logic                                  the sonar without a page: about a minute
 npm run browser                                the whole page with a pretend room on its mic: about three minutes
 node tests/logic/rooms.mjs 50 -v               fewer rooms, and what it heard in the ones it got wrong
@@ -28,7 +29,7 @@ node --jitless tests/logic/speed.mjs           how fast it is with the JavaScrip
 node tests/look.mjs before                     pictures at every size, into tests/pictures/
 ```
 
-The tests print numbers and don't fail by themselves yet. Compare them with "Measured in simulation" in `docs/reference.md`.
+Every test passes or fails by itself. Their limits sit a little under what the app does now. When you make something better, move its limit along, and the number in `docs/reference.md` too. Never loosen a limit to get a change through without saying so in the pull request.
 
 ## Where things are
 
@@ -43,6 +44,9 @@ tests/support/messy-room.mjs   a room as messy as a real one: walls that reflect
 tests/support/room.js    the pretend room for the browser: whatever the page plays comes back through its mic
 tests/support/open.mjs   opens the page and reads what's on its screen
 tests/look.mjs           pictures, and a few checks of sizes
+tests/support/check.mjs  makes a test pass or fail
+tests/run.mjs            runs all tests in a folder. New files there are picked up by themselves
+.github/workflows/tests.yml   has GitHub run them all
 ```
 
 Good places to start in `app/engine.js`:
@@ -67,6 +71,7 @@ And in `app/index.html`:
 | --- | --- |
 | `start()`, `wire()`, `stop()` | The mic and the sound, on and off. `TROUBLE` has the words for what can go wrong |
 | `retune()` | A new engine and a new chirp, whenever the sound or the ping rate changes |
+| `lineUp()` | Gives Quiet the starting point that Chirp found. Needs all chirps of a run to start on one beat, which `retune()` sees to |
 | `findSpeaker()` | Plays left, then right, and keeps the speaker that's nearest the mic |
 | `result()`, `show()` | What happens with every ping, and everything the screen says about it |
 | `shade()`, `draw()` | Echo strength to brightness, and the chart |
@@ -91,7 +96,7 @@ Each of these is deliberate. Claude chose them while building the page on Decemb
 ## Finishing a change
 
 1. A branch named `sonar/WHAT-CHANGES`, from `main`.
-2. Run the tests that touch what you changed, and compare the numbers.
+2. Run the tests that touch what you changed. GitHub runs all of them on the pull request, and they have to pass.
 3. If it can be seen, `node tests/look.mjs before` and `after`, and look at the pictures.
 4. Fix what your change makes untrue in `README.md`, this file and `docs/`.
 5. Push, and open a pull request the owner can read on a phone: what they'll notice first, then what was checked, then what isn't proven.
@@ -109,4 +114,4 @@ Don't merge, and never push to `main`. That's the owner's.
 - **Echo strengths are compared after making up for distance.** In `_detect()`, `amp` is louder than what the mic heard the farther away it is. Compare it only with other values from the same array.
 - **The results are copies, the tracker isn't.** `out.tracks` and `out.primary` are snapshots of one ping. `engine.tracker.tracks` changes with every one.
 - **The pretend walls in `tests/support/rig.mjs` jump between pings.** Real ones glide, which shifts the pitch of their echoes and matters in Quiet. `tests/logic/gliding.mjs` has one that glides, and so does the pretend room for the browser.
-- **The browser tests run in real time,** because sound does. On a slow computer a reading can be a moment late.
+- **The browser tests run in real time,** because sound does, and on a slow computer a reading comes late. So don't look at the screen after a fixed time: `see()` in `open.mjs` waits until it's right and stays right.

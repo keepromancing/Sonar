@@ -1,7 +1,7 @@
 // A pretend room as messy as a real one. Its walls reflect each other, so it has corners and echoes
 // of echoes, and it's full of things. How loud everything is was set so that the sonar hears about
 // what a real phone heard: see "Heard by a real phone" in docs/reference.md.
-import { S, GAP, rng, voicedChirp } from './rig.mjs';
+import { S, GAP, SPEED_OF_SOUND, rng, voicedChirp } from './rig.mjs';
 
 const REACH = 24; // metres, there and back: as far as echoes are followed
 const LOUD = { chirp: 0.035, quiet: 0.054 }; // an echo off a hard wall 1 m away, next to the direct path
@@ -28,7 +28,7 @@ function mirrors(place, size, [back, front]) {
 export function messyRoom(seed, band, { near = 0.6, far = 4.5 } = {}) {
   const r = rng(seed * 101 + 13);
   const from = (a, b) => a + (b - a) * r();
-  const c = S.soundSpeed(20);
+  const c = SPEED_OF_SOUND;
   const beam = BEAM[band];
 
   const R = from(near, far);

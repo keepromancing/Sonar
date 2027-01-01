@@ -10,7 +10,7 @@ The chart is drawn like a depth sounder's. The phone is at the top, farther is d
 
 ## How sure is it?
 
-**It hasn't been checked against a tape measure yet.** On a real phone it hears its own chirp on every ping, and the one reading compared with a real wall, by eye, was right. But real rooms turned out far messier than the pretend ones it was built with: corners and furniture answer almost as loudly as the wall. In pretend rooms made as messy as that, it shows the right wall about 8 times in 10. When another echo is about as loud, it says **Close call** and names that one too.
+**It hasn't been checked against a tape measure yet.** On a real phone it hears its own chirp on every ping. Both times somebody compared Chirp with a real wall, by eye, it was right. But real rooms turned out far messier than the pretend ones it was built with: corners and furniture answer almost as loudly as the wall. In pretend rooms made as messy as that, it shows the right wall about 8 times in 10. When another echo is about as loud, it says **Close call** and names that one too.
 
 In a tidy pretend room, it reads walls from 1½ to 15 feet away to the nearest half inch.
 
@@ -37,6 +37,7 @@ Browsers only hand out a microphone over https or from the same computer. So a p
 3. Tap **Flip screen** to read it right way up from behind.
 4. Hold it away from yourself. You echo too.
 5. Use the shortest range that reaches. In a cluttered room, try **Quiet**: high sounds spread less, so it hears less of the clutter.
+6. Before you rely on **Quiet**, switch to it from **Chirp** once while the sonar runs. On its own it can read an inch or two off. The switch lines the two up, and it remembers.
 
 Hard, flat things answer clearly. Curtains, sofas and clothes swallow most of the sound.
 
@@ -62,13 +63,17 @@ The page is plain HTML, CSS and JavaScript in `app/`. Edit a file and reload.
 
     npm install
     npx playwright install chromium
-    npm run logic
-    npm run browser
-    npm run look
+    npm test
 
-The first two are needed once. `logic` tests the sonar in Node, in about a minute. `browser` works the whole page, in about three minutes. `look` takes pictures at every size. If there's a Chromium on the computer already, skip the second line and put its path in `CHROME`.
+The first two are needed once. If there's a Chromium on the computer already, skip the second line and put its path in `CHROME`.
 
-**The tests print what they found. They don't fail by themselves yet,** so read the numbers and compare them with [the last ones](docs/reference.md#measured-in-simulation). Making them pass or fail is the next step.
+`npm test` takes about five minutes. Its three parts also run alone:
+
+- `npm run logic` tests the sonar by itself, in pretend rooms. About a minute.
+- `npm run browser` works the whole page, with a pretend room on its mic. About three minutes.
+- `npm run look` takes pictures at every size, and checks that everything can be read and tapped. Half a minute.
+
+Each says what it found, and ends with an error if something is off. GitHub runs all three on every pull request.
 
 ## License
 

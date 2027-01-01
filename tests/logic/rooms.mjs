@@ -3,11 +3,12 @@
 //   node tests/logic/rooms.mjs        200 rooms for each sound
 //   node tests/logic/rooms.mjs 50 -v  fewer rooms, and what it heard in the ones it got wrong
 import { stream, run, scene } from '../support/rig.mjs';
+import { check } from '../support/check.mjs';
 
 const N = +(process.argv[2] || 200);
 const show = process.argv.includes('-v');
 
-for (const band of ['chirp', 'quiet']) {
+for (const [band, typical] of [['chirp', 2], ['quiet', 4]]) {
   const errors = [];
   const wrong = [];
   for (let seed = 1; seed <= N; seed++) {
@@ -18,7 +19,8 @@ for (const band of ['chirp', 'quiet']) {
     else wrong.push(`  room ${seed}: wall at ${R.toFixed(2)} m, read ${primary ? primary.show.toFixed(2) : 'nothing'}, heard ${tracks.map((t) => t.r.toFixed(2)).join(' ')}`);
   }
   errors.sort((a, b) => a - b);
-  const at = (share) => errors[Math.floor(errors.length * share)].toFixed(1);
-  console.log(`${band}: right wall in ${errors.length} of ${N} rooms, typical error ${at(0.5)} mm, 95% under ${at(0.95)} mm`);
+  const at = (share) => errors[Math.floor(errors.length * share)] ?? Infinity;
+  check(`${band}: right wall in ${errors.length} of ${N} rooms`, errors.length >= 0.97 * N, '97% of them');
+  check(`${band}: typical error ${at(0.5).toFixed(1)} mm, 95% under ${at(0.95).toFixed(1)} mm`, at(0.5) < typical && at(0.95) < 12, `under ${typical} mm, and 95% under 12`);
   if (show && wrong.length) console.log(wrong.join('\n'));
 }

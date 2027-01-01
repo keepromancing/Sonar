@@ -1,21 +1,26 @@
 // Runs in the page before the app does. It takes whatever the app plays, sends it through a
 // pretend room, and hands the result back as "the microphone". The app itself isn't changed.
 //
-// window.__room is the handle for tests:
+// The room is built inside the app's own AudioContext. Passing the sound through a second one works
+// too, but on a busy computer it hiccups now and then, and then tests fail for no good reason.
+//
+// window.__room is the handle for tests. The room itself is there once the app is live:
 //   wall.to(metres, seconds)   slide the wall there
 //   put(metres, loudness)      add something, and get the same handle for it
+//   near(metres, loudness)     something right at the speaker, that far around for the sound
 //   volume, vol                how loud the speaker is: before the start, and while it runs
+//   hiss                       how loud the noise is. Turn it up for a bang
 //   refuse                     the name of the error that asking for the mic should give
 (() => {
   const AC = window.AudioContext;
   const connect = AudioNode.prototype.connect;
+  const listen = AC.prototype.createMediaStreamSource;
   const room = window.__room = { c: 331.3 * Math.sqrt(1 + 21 / 273.15), gap: 0.02, ctx: null, volume: 1, asked: null, stopped: 0 };
   const LATE = 0.003; // seconds added to every path, so that none is shorter than the delay line can do
 
-  function build() {
-    const r = room.ctx = new AC();
-    room.mic = r.createMediaStreamDestination();
-    room.mic.channelCount = 1;
+  function build(r) {
+    room.ctx = r;
+    room.mic = r.createGain(); // what the microphone hears
 
     // A small speaker doesn't play every pitch equally loud.
     let tail = room.mic;
@@ -45,7 +50,7 @@
     const hiss = r.createBufferSource();
     hiss.buffer = buffer;
     hiss.loop = true;
-    const level = r.createGain();
+    const level = room.hiss = r.createGain();
     level.gain.value = 0.0015;
     connect.call(hiss, level);
     connect.call(level, room.mic);
@@ -69,6 +74,8 @@
     // The phone's own ring
     for (const [metres, g] of [[0.05, -0.18], [0.09, 0.12], [0.14, -0.07], [0.2, 0.05]]) path(room.R, metres, DIRECT * g);
 
+    room.near = (metres, g) => { path(room.R, metres, DIRECT * g); };
+
     const trip = (metres) => Math.sqrt(4 * metres * metres + room.gap ** 2);
     room.put = (metres, loudness) => {
       const g = DIRECT * loudness * room.gap / trip(metres) * 1.6;
@@ -87,30 +94,31 @@
   AudioNode.prototype.connect = function (to, ...rest) {
     const result = connect.call(this, to, ...rest);
     const silent = this instanceof GainNode && this.gain.value === 0;
-    if (to instanceof AudioDestinationNode && room.ctx && this.context !== room.ctx && !silent) {
-      const out = this.context.createMediaStreamDestination();
-      out.channelCount = 2;
-      connect.call(this, out);
-      const back = room.ctx.createMediaStreamSource(out.stream);
-      const split = room.ctx.createChannelSplitter(2);
-      room.vol = room.ctx.createGain();
+    if (to instanceof AudioDestinationNode && room.asked && !silent) {
+      const r = this.context;
+      if (room.ctx !== r) build(r);
+      const split = r.createChannelSplitter(2);
+      room.vol = r.createGain();
       room.vol.gain.value = room.volume;
-      connect.call(back, room.vol);
+      connect.call(this, room.vol);
       connect.call(room.vol, split);
       connect.call(split, room.L, 0);
       connect.call(split, room.R, 1);
     }
     return result;
   };
+  AC.prototype.createMediaStreamSource = function (stream) {
+    if (stream !== room.stream) return listen.call(this, stream);
+    if (room.ctx !== this) build(this);
+    return room.mic;
+  };
 
   navigator.mediaDevices.getUserMedia = async (want) => {
     room.asked = want;
     if (room.refuse) throw new DOMException('refused by the test', room.refuse);
-    if (!room.ctx) build();
-    await room.ctx.resume();
-    const track = room.mic.stream.getAudioTracks()[0].clone();
+    const track = new AC().createMediaStreamDestination().stream.getAudioTracks()[0]; // only so that there's one to stop
     const stop = track.stop.bind(track);
     track.stop = () => { room.stopped++; stop(); };
-    return new MediaStream([track]);
+    return room.stream = new MediaStream([track]);
   };
 })();

@@ -6,11 +6,10 @@ The plan, what's unproven, known weak spots, and what's undecided. Remove an ite
 
 Agreed with the owner on December 31, 2026, in this order. Steps that are done are gone from the list, and the others keep their numbers.
 
-2. **Make the tests pass or fail by themselves,** and have GitHub run them on every change.
 3. **Lock `main`.** No direct pushes or deletions, the tests must pass, and nothing merges without the owner's OK.
 4. **Give it a public address** with GitHub Pages, so that it opens without a Claude account. *The address works: it's in the README.* Bundle the lettering, which is the only thing the page fetches from elsewhere. Then make it installable, and able to work offline.
 5. **Make this repo the master copy.** The page on claude.ai then only points to the new address.
-6. **Split up `app/index.html`.** Layout, styles and code share one file of about 800 lines. Wait until the tests guard it.
+6. **Split up `app/index.html`.** Layout, styles and code share one file of about 800 lines. First write tests for what none of them touches yet: Loudness, Air temperature, Correction, choosing a speaker by hand, Erase, Reset, Copy link, and settings that outlast a reload.
 
 ## Not proven yet
 
@@ -21,14 +20,16 @@ What a real phone has shown so far is in [Heard by a real phone](reference.md#he
 3. **Which speaker it picks.** On one phone it's clearly the right one. Is that the one beside the charging port? Turning the phone can swap left and right, and the page should notice and look again.
 4. **Quiet on other phones.** One Android phone hears it well. On iPhones, Safari [may filter it out](https://bugs.webkit.org/show_bug.cgi?id=192932) altogether.
 5. **The smear near zero.** Whether it goes away after some moving around.
-6. **Motion with real people.** Somebody walking in, and somebody sitting still.
-7. **A phone with Bluetooth, a case, or a call coming in.**
+6. **Whether Quiet agrees with Chirp now.** Hold still, switch from one to the other, and copy a report. It marks the switch, and says by how much Quiet was lined up.
+7. **Motion with real people.** Somebody walking in, and somebody sitting still.
+8. **A phone with Bluetooth, a case, or a call coming in.**
 
 ## Known weak spots
 
 1. **It can pick the wrong echo in a messy room.** In Chirp that's 1 of 6 pretend rooms at 10 ft, and 3 of 10 at 20 ft. Quiet gets about half as many wrong. Listening alone may not get much further: see pushing, below.
 2. **Motion in Chirp loses people past about 6 feet.** Quiet does better, probably because its chirp is three times as long.
-3. **Quiet misplaces what moves.** See [Known limits](reference.md#known-limits). The tracker knows the speed, so it could be taken out.
+3. **One hiccup in the sound, and Motion learns the room again.** That takes it about three seconds. Phones rarely hiccup, but it shouldn't need to.
+4. **Quiet misplaces what moves.** See [Known limits](reference.md#known-limits). The tracker knows the speed, so it could be taken out.
 
 ## Undecided
 
